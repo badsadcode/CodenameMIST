@@ -152,7 +152,10 @@ public partial class Main
                     seen++;
                     while (_rooms.Busy) await Tick(1);
                     var m = b.Model;
-                    var door = m.Entrances[0];
+                    // a door that gives straight into the house next door can't be reached from outside
+                    bool Free(BadBuilding.Interior.EntranceDoor e) => !_world.InBuilding(next.X + e.Position.X + e.Out.X * 1.5, next.Z + e.Position.Z + e.Out.Z * 1.5, 0.2f);
+                    if (!m.Entrances.Any(Free)) { seen--; shut++; GD.Print($"[Open] {style} {b.Id}: every door is built up against a neighbour; {_world.WhereAmI(next.X, next.Z)}"); if (shut > 12) break; continue; }
+                    var door = m.Entrances.First(Free);
                     await Before(door);
                     _aim = new Vector3(-door.Out.X, 0, -door.Out.Z); await Tick(10);
                     if (seen == 1) await Picture(folder, $"{style}_0_outside");

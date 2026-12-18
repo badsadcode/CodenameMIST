@@ -120,6 +120,7 @@ public sealed partial class Eye : Node
         _air.SetShaderParameter("torch_at", torchAt); _air.SetShaderParameter("torch_way", torchWay);
         _air.SetShaderParameter("lamps", lamps); _air.SetShaderParameter("lamp_colour", V(m.Lamp) * 0.34f);
         _air.SetShaderParameter("focus", target);
+        _air.SetShaderParameter("lines", _look.Lines);
         _air.SetShaderParameter("outline", high ? 0f : _look.Outline);
         RenderingServer.GlobalShaderParameterSet("cut_focus", new Vector4(target.X, target.Y, target.Z, _leaves));
         RenderingServer.GlobalShaderParameterSet("cut_view", new Vector4(-basis.Z.X, -basis.Z.Y, -basis.Z.Z, 0));

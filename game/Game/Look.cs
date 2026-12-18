@@ -30,6 +30,8 @@ public sealed class Look
     public int Turning;
     /// <summary>0: the small picture with hard pixels; 1: high fidelity, the whole window with everything turned up.</summary>
     public int Style;
+    /// <summary>Lines round things, in pixels: 0 dark, 1 dark and light, 2 as in Leo Peltola's demo.</summary>
+    public int Lines;
     /// <summary>0: mist is weather, it comes and goes; 1: never; 2: now. <see cref="Haze"/> is how thick it gets.</summary>
     public int Mist;
     /// <summary>Walls between the camera and you indoors: 0 they open round you, 1 they stand low.</summary>
@@ -45,7 +47,7 @@ public sealed class Look
         var f = new ConfigFile();
         if (f.Load(FilePath) != Error.Ok) return l;
         float G(string k, float or) => f.GetValue("look", k, or).AsSingle();
-        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls);
+        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines);
         l.Pixels = G("pixels", l.Pixels); l.Darkness = G("darkness", l.Darkness); l.Haze = G("mist", l.Haze); l.Torch = G("torch", l.Torch);
         l.Outline = G("outline", l.Outline); l.Colours = G("colours", l.Colours); l.Saturation = G("saturation", l.Saturation);
         l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt);
@@ -59,7 +61,7 @@ public sealed class Look
     {
         if (!Keep) return;
         var f = new ConfigFile();
-        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
+        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
                      ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt) })
             f.SetValue("look", k, v);
         f.Save(FilePath);
@@ -68,8 +70,8 @@ public sealed class Look
     public void Reset()
     {
         var d = new Look();
-        (Air, Turning, Mist, Eyes, Style, Walls, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
-            = (d.Air, d.Turning, d.Mist, d.Eyes, d.Style, d.Walls, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
+        (Air, Turning, Mist, Eyes, Style, Walls, Lines, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
+            = (d.Air, d.Turning, d.Mist, d.Eyes, d.Style, d.Walls, d.Lines, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
         Save();
     }
 }
@@ -114,6 +116,7 @@ public sealed partial class LookMenu : PanelContainer
         Slide("Darkness", 0, 1, 0.01f, _look.Darkness, v => _look.Darkness = v);
         Slide("How thick mist gets", 0, 1, 0.01f, _look.Haze, v => _look.Haze = v);
         Slide("Torch", 0.2f, 2.5f, 0.05f, _look.Torch, v => _look.Torch = v);
+        if (_look.Style == 0) Choice("Lines", new[] { "Dark", "Dark and light", "Peltola" }, _look.Lines, i => _look.Lines = i);
         if (_look.Style == 0) Slide("Outlines", 0, 1, 0.01f, _look.Outline, v => _look.Outline = v);
         if (_look.Style == 0) Slide("Colour steps (right end: smooth)", 5, 40, 1, _look.Colours, v => _look.Colours = v);
         Slide("Colour strength", 0, 2, 0.05f, _look.Saturation, v => _look.Saturation = v);

@@ -4,7 +4,12 @@ render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shad
 // A sheet over the whole small picture: the mist lying on the ground (lit where the torch goes through it) and the dark
 // outlines round things.
 
+#include "res://Game/Air/pixel_edges.gdshaderinc"
+
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform sampler2D normal_tex : hint_normal_roughness_texture, filter_nearest, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest, repeat_disable;
+uniform int lines = 0;          // 0: dark lines only, 1: dark and light, 2: the same as in Leo Peltola's demo
 uniform float mist = 0.5;
 uniform vec3 mist_colour;
 uniform vec3 torch_colour;
@@ -51,6 +56,18 @@ void fragment() {
 	float u = seen_at(SCREEN_UV - vec2(0.0, px.y), INV_PROJECTION_MATRIX).z, d = seen_at(SCREEN_UV + vec2(0.0, px.y), INV_PROJECTION_MATRIX).z;
 	float bend = max(2.0 * here.z - l - r, 2.0 * here.z - u - d);
 	float line = smoothstep(0.35, 0.9, bend) * outline;
+	vec3 ink = vec3(0.0);
+	if (lines > 0 && outline > 0.0) {
+		vec2 sx = vec2(px.x, 0.0), sy = vec2(0.0, px.y);
+		vec2 e = pixel_edges(-here.z, -vec4(u, r, d, l), texture(normal_tex, SCREEN_UV).rgb * 2.0 - 1.0,
+			texture(normal_tex, SCREEN_UV - sy).rgb * 2.0 - 1.0, texture(normal_tex, SCREEN_UV + sx).rgb * 2.0 - 1.0,
+			texture(normal_tex, SCREEN_UV + sy).rgb * 2.0 - 1.0, texture(normal_tex, SCREEN_UV - sx).rgb * 2.0 - 1.0);
+		vec3 was = texture(screen_tex, SCREEN_UV).rgb;
+		// in the demo light edges lean towards white; at night that glows, so ours only catch more of the light that is there
+		vec3 light = lines == 2 ? mix(was, vec3(1.0), 0.18 * outline) : was * (1.0 + 4.5 * outline) + vec3(0.012, 0.013, 0.012) * outline;
+		ink = mix(mix(was, light, e.y), was * (1.0 - 0.73 * outline), e.x);
+		line = max(e.x, e.y) > 0.01 ? 1.0 : 0.0;
+	}
 
 	// mist: banks drifting over the ground, thinner the higher you look, and a little thinner round you
 	vec2 w = p.xz + world_offset;
@@ -78,6 +95,6 @@ void fragment() {
 	}
 
 	float a = 1.0 - (1.0 - bank) * (1.0 - line);
-	ALBEDO = a > 0.001 ? col * bank / a : vec3(0.0);
+	ALBEDO = a > 0.001 ? (col * bank + ink * line * (1.0 - bank)) / a : vec3(0.0);
 	ALPHA = a;
 }

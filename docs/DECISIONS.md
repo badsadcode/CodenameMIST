@@ -46,6 +46,10 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D22, 19 Dec 2026. Mistakes in Tecton are mended in our pinned copy only**, by `TECTON_FIXES` in `tools/borrow.py`, and written up
   for Tecton in `docs/FOR_TECTON.md`. The script stops when a newer version has changed the mended place. First one: doorways and
   windows shrank on walls turned against the map's axes.
+- **D23, 19 Dec 2026. Light lines along edges, to try** (Tom found them): from Leo Peltola's MIT-licensed "Godot 4 3D Pixelart
+  Shader Demo" (`Air/pixel_edges.gdshaderinc`, with its licence). In the look menu under "Lines": Dark (as before), Dark and light
+  (edges catch the light that is there), Peltola (as in the demo, where edges lean towards white and so glow at night). They cost
+  nothing measurable. Dark stays the default until Tom picks.
 
 ## Open
 
