@@ -32,7 +32,12 @@ public sealed partial class Night : Node3D
     private readonly Dictionary<ulong, (double X, float Y, double Z, uint Id)[]> _posts = new();
     private readonly StandardMaterial3D _bulb = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, _glint = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
     private readonly Random _random = new(1986);
-    private double _time, _nextLook;
+    private double _time, _nextLook, _mistTurns = 400;
+    private bool _misty;
+
+    /// <summary>How much mist there is now, 0..1. Mist is weather: most of the night is clear; now and then it gathers over
+    /// a minute and a half, stays a few minutes, and thins out again.</summary>
+    public float Mist { get; private set; }
 
     public int LampsLit => _lamps.Count(l => l.Light.Visible);
     /// <summary>Each lamp's place and how strongly it burns (0: none), for the glow in the mist.</summary>
@@ -89,7 +94,20 @@ public sealed partial class Night : Node3D
             l.Strength = k;
             l.Bulb.Visible = k > 0.5f;
         }
-        Watch(world, you, eye, dt);
+        Weather(look, dt);
+        if (look.Eyes == 1) Watch(world, you, eye, dt);
+        else foreach (var e in _eyes) e.Node.Visible = false;
+    }
+
+    private void Weather(Look look, float dt)
+    {
+        if (look.Mist != 0) { Mist = Mathf.MoveToward(Mist, look.Mist == 2 ? 1 : 0, dt); return; }      // chosen in the menu: a second
+        if ((_mistTurns -= dt) < 0)
+        {
+            _misty = !_misty;
+            _mistTurns = _misty ? 200 + _random.NextDouble() * 200 : 500 + _random.NextDouble() * 700;
+        }
+        Mist = Mathf.MoveToward(Mist, _misty ? 1 : 0, dt / 90);
     }
 
     /// <summary>Lamp posts are drawn in bulk by the map; this reads where they stand, once per map cell, and puts real

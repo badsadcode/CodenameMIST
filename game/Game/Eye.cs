@@ -62,9 +62,10 @@ public sealed partial class Eye : Node
 
     public void Shift(Vector3 by) => _focus -= by;
 
-    public void Follow(Vector3 target, Vector3 torchAt, Vector3 torchWay, bool torchOn, Vector4[] lamps, float dt)
+    /// <param name="ahead">How far the picture leans away from the player (aiming looks further that way).</param>
+    public void Follow(Vector3 target, Vector3 ahead, Vector3 torchAt, Vector3 torchWay, bool torchOn, Vector4[] lamps, float mist, float dt)
     {
-        _focus = _placed ? _focus.Lerp(target, 1 - MathF.Exp(-9 * dt)) : target;
+        _focus = _placed ? _focus.Lerp(target + ahead, 1 - MathF.Exp(-7 * dt)) : target;
         _placed = true;
         _yaw = Mathf.LerpAngle(_yaw, Wanted, 1 - MathF.Exp(-7 * dt));
         if (Turned) _yaw = Wanted;
@@ -87,7 +88,7 @@ public sealed partial class Eye : Node
         _enlarge.SetShaderParameter("saturation", m.Saturation * _look.Saturation);
         _enlarge.SetShaderParameter("contrast", m.Contrast);
         _enlarge.SetShaderParameter("steps", _look.Colours >= 40 ? 0f : _look.Colours);
-        _air.SetShaderParameter("mist", _look.Haze);
+        _air.SetShaderParameter("mist", _look.Haze * mist);
         _air.SetShaderParameter("mist_colour", V(m.Haze) * Mathf.Lerp(0.75f, 0.05f, _look.Darkness));
         _air.SetShaderParameter("torch_colour", V(m.Torch) * (torchOn ? 0.42f * _look.Torch : 0));
         _air.SetShaderParameter("torch_at", torchAt); _air.SetShaderParameter("torch_way", torchWay);

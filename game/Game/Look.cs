@@ -28,6 +28,10 @@ public sealed class Look
     public float Pixels = 360, Darkness = 0.8f, Haze = 0.45f, Torch = 1f, Outline = 0.55f, Colours = 20, Saturation = 1f, Zoom = 18, Tilt = 52;
     /// <summary>0: the camera settles on quarter turns, 1: on eighths, 2: it turns freely.</summary>
     public int Turning;
+    /// <summary>0: mist is weather, it comes and goes; 1: never; 2: now. <see cref="Haze"/> is how thick it gets.</summary>
+    public int Mist;
+    /// <summary>Eyes in the dark (Tom isn't sure about them): 0 off, 1 on.</summary>
+    public int Eyes;
 
     public Mood Mood => Mood.All[Mathf.PosMod(Air, Mood.All.Length)];
 
@@ -37,7 +41,7 @@ public sealed class Look
         var f = new ConfigFile();
         if (f.Load(FilePath) != Error.Ok) return l;
         float G(string k, float or) => f.GetValue("look", k, or).AsSingle();
-        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning);
+        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes);
         l.Pixels = G("pixels", l.Pixels); l.Darkness = G("darkness", l.Darkness); l.Haze = G("mist", l.Haze); l.Torch = G("torch", l.Torch);
         l.Outline = G("outline", l.Outline); l.Colours = G("colours", l.Colours); l.Saturation = G("saturation", l.Saturation);
         l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt);
@@ -51,7 +55,7 @@ public sealed class Look
     {
         if (!Keep) return;
         var f = new ConfigFile();
-        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
+        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
                      ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt) })
             f.SetValue("look", k, v);
         f.Save(FilePath);
@@ -60,8 +64,8 @@ public sealed class Look
     public void Reset()
     {
         var d = new Look();
-        (Air, Turning, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
-            = (d.Air, d.Turning, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
+        (Air, Turning, Mist, Eyes, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
+            = (d.Air, d.Turning, d.Mist, d.Eyes, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
         Save();
     }
 }
@@ -86,7 +90,7 @@ public sealed partial class LookMenu : PanelContainer
         {
             BgColor = new Color(0.04f, 0.07f, 0.06f, 0.92f), ContentMarginLeft = 22, ContentMarginRight = 22, ContentMarginTop = 18, ContentMarginBottom = 18,
         });
-        _rows.AddThemeConstantOverride("separation", 8);
+        _rows.AddThemeConstantOverride("separation", 4);
         AddChild(_rows);
         Fill();
     }
@@ -99,8 +103,10 @@ public sealed partial class LookMenu : PanelContainer
         Choice("The air", Array.ConvertAll(Mood.All, m => m.Name), _look.Air, i => _look.Air = i);
         Choice("Camera turns", new[] { "90°", "45°", "Freely" }, _look.Turning, i => _look.Turning = i);
         Choice("Picture height, pixels", Array.ConvertAll(Heights, h => h.ToString("0")), Array.IndexOf(Heights, _look.Pixels), i => _look.Pixels = Heights[i]);
+        Choice("Mist", new[] { "Now and then", "Never", "Now" }, _look.Mist, i => _look.Mist = i);
+        Choice("Eyes in the dark", new[] { "Off", "On" }, _look.Eyes, i => _look.Eyes = i);
         Slide("Darkness", 0, 1, 0.01f, _look.Darkness, v => _look.Darkness = v);
-        Slide("Mist", 0, 1, 0.01f, _look.Haze, v => _look.Haze = v);
+        Slide("How thick mist gets", 0, 1, 0.01f, _look.Haze, v => _look.Haze = v);
         Slide("Torch", 0.2f, 2.5f, 0.05f, _look.Torch, v => _look.Torch = v);
         Slide("Outlines", 0, 1, 0.01f, _look.Outline, v => _look.Outline = v);
         Slide("Colour steps (right end: smooth)", 5, 40, 1, _look.Colours, v => _look.Colours = v);

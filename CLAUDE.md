@@ -7,6 +7,7 @@ A separate game from Baltic Drive: top-down survival in a real-map Poland where 
 The year it is set in, the final engine (the test runs in Godot), the number of players, the title. Ask; don't pick, and don't announce them in the devlog.
 
 ## The first test (`game/`)
+- Every decision and its reason goes in `docs/DECISIONS.md`.
 - Godot 4.8 .NET at `F:\Godot4.8`, .NET 10 (Tom's choice, 18 December 2026).
 - **Baltic Drive is read-only from here.** `game/Mist.csproj` compiles its map, terrain, building and tree source from its own
   folder; `tools/borrow.py` copies its art and shaders into `game/` (not in git) and adds our cutaway to the copies. Never edit
@@ -14,6 +15,7 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Eye.cs`: the small picture and the camera that stands on whole pixels. `Look.cs`: the moods and the Tab menu. `Night.cs`:
   moon, street lamps, eyes. `Caps.cs`: the dark tops of cut buildings. `Air/`: mist and outlines, and the final colours.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
+- Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (must be stuck 0 times).
 - Check: `bash tools/shots.sh <folder>` builds, walks about, saves pictures and timings. Look at the pictures.
 
 ## The Death Log (`devlog/`)

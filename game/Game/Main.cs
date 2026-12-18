@@ -14,7 +14,8 @@ namespace Mist;
 
 /// <summary>
 /// The first test: one small figure, one dark neighbourhood, one torch. Starts in a courtyard near Czerniakowska in Mokotów.
-/// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits).
+/// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits),
+/// --kerbs (crosses kerbs, counts where it gets stuck, quits).
 /// </summary>
 public partial class Main : Node
 {
@@ -41,7 +42,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = _args.ContainsKey("shots");
+        _scripted = _args.ContainsKey("shots") || _args.ContainsKey("kerbs");
         _look = _scripted ? new Look { Keep = false } : Look.Load();
         _eye = new Eye(_look);
         AddChild(_eye);
@@ -73,7 +74,8 @@ public partial class Main : Node
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
         WorldOrigin.Shifted += OnShift;
-        if (_scripted) _ = Shots(_args["shots"]);
+        if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
+        else if (_scripted) _ = Kerbs();
     }
 
     public override void _ExitTree() => WorldOrigin.Shifted -= OnShift;
@@ -116,7 +118,7 @@ public partial class Main : Node
         }
         Text("Map data © OpenStreetMap contributors", Control.LayoutPreset.BottomRight, Control.GrowDirection.Begin, Control.GrowDirection.Begin, 13, 0.6f);
         _where = Text("", Control.LayoutPreset.BottomLeft, Control.GrowDirection.End, Control.GrowDirection.Begin, 16, 0.8f);
-        _wait = Text("The mist is lifting...", Control.LayoutPreset.Center, Control.GrowDirection.Both, Control.GrowDirection.Both, 30, 1);
+        _wait = Text("Finding your street...", Control.LayoutPreset.Center, Control.GrowDirection.Both, Control.GrowDirection.Both, 30, 1);
         _menu = new LookMenu(_look);
         all.AddChild(_menu);
     }
@@ -134,6 +136,7 @@ public partial class Main : Node
         {
             case Key.Tab: _menu.Toggle(); break;
             case Key.F: _you.TorchOn = !_you.TorchOn; break;
+            case Key.C: _you.Sneaking = !_you.Sneaking; break;
             case Key.Q: if (!_eye.Free) _eye.Turn(1, 0); break;
             case Key.E: if (!_eye.Free) _eye.Turn(-1, 0); break;
             case Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4: _look.Air = (int)(k.PhysicalKeycode - Key.Key1); _look.Save(); break;
@@ -147,14 +150,22 @@ public partial class Main : Node
         if (_you == null) return;
         float dt = (float)Math.Min(delta, 0.1);
         _waited += delta;
-        if (_scripted) { _you.Go = _march; _you.LookAtPoint = _you.GlobalPosition + _aim * 10; }
+        var lean = Vector3.Zero;
+        if (_scripted) { _you.Go = _march; _you.Aiming = _march == Vector3.Zero; _you.LookAtPoint = _you.GlobalPosition + _aim * 10; }
         else
         {
             static float Held(Key k) => Input.IsPhysicalKeyPressed(k) ? 1 : 0;
             if (_eye.Free) _eye.Turn(Held(Key.Q) - Held(Key.E), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
-            _you.Hurry = Held(Key.Shift) > 0;
-            _you.LookAtPoint = _eye.Under(GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size, _you.GlobalPosition.Y + 1);
+            _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
+            _you.Aiming = Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
+            var spot = GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
+            _you.LookAtPoint = _eye.Under(spot, _you.GlobalPosition.Y + 1);
+            if (_you.Aiming)
+            {
+                var off = (spot - Vector2.One * 0.5f).Clamp(-Vector2.One * 0.5f, Vector2.One * 0.5f) * 2;
+                lean = (_eye.Right * off.X - _eye.Ahead * off.Y) * _look.Zoom * 0.22f;
+            }
         }
 
         var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
@@ -167,11 +178,11 @@ public partial class Main : Node
         }
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);
-        _eye.Follow(_you.GlobalPosition, _you.Torch.GlobalPosition, _you.Facing, _you.TorchOn, _night.Glows(), dt);
+        _eye.Follow(_you.Seen, lean, _you.Torch.GlobalPosition, _you.Facing, _you.TorchOn, _night.Glows(), _night.Mist, dt);
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift run   Mouse look   Q E turn   Wheel distance   F torch   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift jog   Alt sprint   C sneak   Right mouse aim   Q E turn   Wheel distance   F torch   1-4 the air   Tab look menu";
         }
     }
 
@@ -202,10 +213,10 @@ public partial class Main : Node
             _look.Darkness = 0.15f; _you.TorchOn = false; await Frames(5); await Save("06_dusk");
             _look.Darkness = 0.8f; _you.TorchOn = true; _look.Zoom = 14; await Seconds(1); await Save("07_close");
             _look.Zoom = 44; await Seconds(1); await Save("08_far");
-            _look.Zoom = 18; _menu.Toggle(); await Seconds(0.8); await Save("09_menu"); _menu.Toggle();
+            _look.Mist = 2; _look.Zoom = 18; await Seconds(1.6); await Save("08b_mist"); _look.Mist = 0; _menu.Toggle(); await Seconds(0.8); await Save("09_menu"); _menu.Toggle();
             var times = new List<double>();
             double gone = 0;
-            _you.Hurry = true;
+            _you.Sprinting = true;
             foreach (var way in new[] { Vector3.Right, Vector3.Back, Vector3.Left, Vector3.Forward })
             {
                 _march = _aim = way;
@@ -223,7 +234,7 @@ public partial class Main : Node
             await Seconds(1); await Save("11_after");
 
             // the real keys and the real mouse maths
-            _scripted = false; _you.Hurry = false;
+            _you.Sprinting = false; _scripted = false;
             void Press(Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
             async Task Tap(Key k) { Press(k, true); await Frames(3); Press(k, false); await Frames(3); }
             var walked = new List<string>();
@@ -231,7 +242,35 @@ public partial class Main : Node
             {
                 var was = _you.GlobalPosition;
                 Press(key, true); await Seconds(0.7); Press(key, false); await Seconds(0.3);
-                walked.Add($"{key} {(_you.GlobalPosition - was).Dot(way):F1} m");
+                walked.Add($"{key} {(_you.GlobalPosition - was).Dot(way):F1} m, looking that way {_you.Facing.Dot(way) > 0.95f}");
+            }
+            foreach (var key in new[] { Key.None, Key.Shift, Key.Alt, Key.C })
+            {
+                if (key == Key.C) await Tap(key); else if (key != Key.None) Press(key, true);
+                float top = 0;
+                foreach (var side in new[] { Key.A, Key.D })      // there and back, in case one way is blocked
+                {
+                    Press(side, true);
+                    for (int i = 0; i < 70; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); if (i > 45) top = Math.Max(top, new Vector2(_you.GetRealVelocity().X, _you.GetRealVelocity().Z).Length()); }
+                    if (side == Key.D) await Save($"13_{(key == Key.None ? "walk" : key.ToString().ToLowerInvariant())}");
+                    Press(side, false); await Seconds(0.3);
+                }
+                if (key == Key.C) await Tap(key); else if (key != Key.None) Press(key, false);
+                GD.Print($"[Test] {(key == Key.None ? "walking" : key)}: {top:F1} m/s");
+            }
+            {
+                var aimAt = new Vector2(1200, 250);
+                Input.WarpMouse(aimAt);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = aimAt, GlobalPosition = aimAt });
+                await Seconds(1.2);
+                var to = (_you.LookAtPoint - _you.GlobalPosition) with { Y = 0 };
+                GD.Print($"[Test] aiming {_you.Aiming}, at the mouse {to.Normalized().Dot(_you.Facing) > 0.99f}");
+                Press(Key.S, true); await Seconds(0.8);
+                var back = _eye.Ahead * -1;
+                GD.Print($"[Test] backing off while aiming {_you.Velocity.Dot(back) > 0.8f}, still at the mouse {((_you.LookAtPoint - _you.GlobalPosition) with { Y = 0 }).Normalized().Dot(_you.Facing) > 0.97f}");
+                await Save("14_aiming"); Press(Key.S, false);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = aimAt, GlobalPosition = aimAt });
+                await Seconds(0.8);
             }
             bool torch = _you.TorchOn, menu = _menu.Visible; var ahead = _eye.Ahead;
             await Tap(Key.F); await Tap(Key.Key2); await Tap(Key.Tab); await Tap(Key.Q); await Seconds(1.5);
