@@ -14,6 +14,8 @@ uniform vec4 lamps[10];      // place, strength
 uniform vec3 lamp_colour;
 uniform vec3 focus;
 uniform float outline = 0.5;
+uniform sampler2D inside_mask : filter_linear, repeat_disable;
+uniform vec4 inside_frame = vec4(0.0);
 global uniform vec2 world_offset;
 
 // (whole numbers all the way: the usual fract() hash rounds differently in neighbouring cells this far from the map's
@@ -61,6 +63,9 @@ void fragment() {
 	float bank = smoothstep(0.60 - mist * 0.5, 1.10 - mist * 0.5, n) * exp(-high / 2.6);
 	bank *= mix(0.45, 1.0, smoothstep(1.5, 7.0, distance(p.xz, focus.xz)));
 	bank = clamp(bank * min(1.0, mist * 1.5), 0.0, 0.85);
+
+	vec2 in_uv = (p.xz - inside_frame.xy) * inside_frame.zw;
+	if (inside_frame.z > 0.0 && in_uv == clamp(in_uv, 0.0, 1.0)) bank *= 1.0 - texture(inside_mask, in_uv).r;
 
 	// the torch lights the mist it passes through
 	vec2 way = normalize(torch_way.xz + vec2(1e-5)), to = p.xz - torch_at.xz;

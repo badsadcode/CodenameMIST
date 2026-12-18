@@ -28,8 +28,24 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   pictures are drawn once from the map data (about 6 minutes, 60 MB) into `user://atlas`.
 - **D14, 18 Dec 2026. A high-fidelity style beside the pixels**, in the look menu. (Tom: "so tempted") Same world, whole window,
   smooth edges, better shadows and bounced light. Both stay until Tom says otherwise.
+- **D15, 18 Dec 2026. Interiors are Tecton's; MGŁA only shows them.** (Tom) No rooms are generated here and Tecton isn't changed
+  from here. The game uses one fixed version of it (`TECTON_VERSION` in `tools/borrow.py`), because Tecton keeps changing and a
+  building must have the same rooms tomorrow. Moving to a newer one is a choice: change the line, run the tests, look.
+- **D16, 18 Dec 2026. Blocks of flats open first** (`Rooms.Open`: prl_block, apartments), to see whether it feels right from
+  above. Tecton's other kinds (tenements, houses, offices, shops, schools, churches...) wait there for a word each.
+- **D17, 18 Dec 2026. Indoors** the floors above you go, from the roof down, and come back when you leave. Walls between the
+  camera and you open round you like leaves do; the look menu has low walls instead. Shadows keep the whole building, so rooms
+  are dark, and your light stays in your room.
+- **D19, 19 Dec 2026. You're inside only if you came in through a street door.** The outline isn't enough: a ground floor can be
+  set back under it, and the pavement there let the figure walk through the wall.
+- **D18, 18 Dec 2026. Feet have width** (20 cm round the middle): between Tecton's flights and landings there is a gap as thin as
+  a hair, and a figure standing on a single point fell through it.
 
 ## Open
+
+- **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
+  (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's
+  Baltic Drive's file: theirs to fix.
 
 - **Street names.** Baltic Drive's built map of Poland has none on its roads (0 of 1,244 in the square round the start), though
   45 % of the buildings there carry an address. The map screen shows names as soon as the data has them.

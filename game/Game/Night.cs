@@ -51,7 +51,7 @@ public sealed partial class Night : Node3D
         AddChild(_moon);
         for (int i = 0; i < 10; i++)
         {
-            var light = new OmniLight3D { OmniRange = 17, OmniAttenuation = 1.1f, ShadowEnabled = i < 4, ShadowBias = 0.08f, Visible = false };
+            var light = new OmniLight3D { OmniRange = 17, OmniAttenuation = 1.1f, ShadowEnabled = i < 4, ShadowBias = 0.08f, LightCullMask = i < 4 ? uint.MaxValue : ~(1u << 17), Visible = false };
             var bulb = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.34f, 0.1f, 0.5f) }, MaterialOverride = _bulb, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             light.AddChild(bulb);
             AddChild(light);

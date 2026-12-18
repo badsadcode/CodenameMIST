@@ -36,6 +36,10 @@ cut_focus={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+cut_room={
+"type": "vec4",
+"value": Vector4(1000000, 0, 0, 0)
+}
 cut_view={
 "type": "vec4",
 "value": Vector4(0, -1, 0, 0)

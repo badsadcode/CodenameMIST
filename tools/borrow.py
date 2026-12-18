@@ -1,15 +1,39 @@
-"""Copies the art and shaders this game borrows from Baltic Drive into game/ (never the other way round).
+"""Fetches what this game borrows (never the other way round): Baltic Drive's art and shaders into game/, and one fixed
+version of Tecton's building generator into lib/Tecton.
 
 The C# isn't copied: game/Mist.csproj compiles it straight from ../BalticDrive. Godot can only load art from inside the
 project, so that has to be copied. The copies are not in git; run this again after Baltic Drive's art changes:
 
     python tools/borrow.py
 """
+import io
+import os
 import shutil
+import subprocess
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE, TARGET = ROOT.parent / "BalticDrive", ROOT / "game"
+# Tecton makes the buildings and their insides. It keeps changing, so the game uses exactly this version of it and moves on
+# only when we choose: change the line, run this, run the tests, look at the pictures.
+TECTON = Path(os.environ.get("TECTON", "D:/Sage/Tecton"))
+TECTON_VERSION = "6eac8cb"
+
+def fetch_tecton():
+    target, stamp = ROOT / "lib/Tecton", ROOT / "lib/Tecton/version.txt"
+    if stamp.exists() and stamp.read_text() == TECTON_VERSION:
+        return
+    packed = subprocess.run(["git", "-C", str(TECTON), "archive", TECTON_VERSION, "BadBuilding/src/BadBuilding.Core"], check=True, capture_output=True).stdout
+    if target.exists():
+        shutil.rmtree(target)
+    with tarfile.open(fileobj=io.BytesIO(packed)) as t:
+        t.extractall(target, filter="data")
+    stamp.write_text(TECTON_VERSION)
+    print(f"Tecton {TECTON_VERSION} fetched")
+
+fetch_tecton()
+
 FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation"]
 FILES = ["GameData/regions.json"]
 
@@ -17,7 +41,7 @@ FILES = ["GameData/regions.json"]
 # the player turns the camera). And what fades with distance is measured from where the player is, not from our camera,
 # which stands 110 m back.
 CUT = """
-global uniform vec4 cut_focus;   // the player (scene metres); w = 1 when on
+global uniform vec4 cut_focus;   // the player (scene metres); w = how wide leaves open round them (1 outside, more indoors)
 global uniform vec4 cut_view;    // the way the camera looks
 """
 CUT_LEAVES = """
@@ -25,18 +49,51 @@ CUT_LEAVES = """
 		vec3 cut_p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
 		float cut_side = dot(cut_p, cut_view.xyz);
 		if (cut_side < -0.6) {
-			float cut_open = 1.0 - smoothstep(3.0, 5.5, length(cut_p - cut_view.xyz * cut_side));
+			float cut_open = 1.0 - smoothstep(3.0 * cut_focus.w, 5.5 * cut_focus.w, length(cut_p - cut_view.xyz * cut_side));
 			ivec2 cut_px = ivec2(FRAGCOORD.xy) & ivec2(1);
 			if (cut_open * 0.9 > float(cut_px.x * 2 + (cut_px.x ^ cut_px.y)) * 0.25) discard;
 		}
 	}"""
+# The facade of the building the player is in: cut off above the storey they're on, and opened (or low) where its walls stand
+# between the camera and them. The same rules as Game/Air/room.gdshader; shadows stay whole.
+HOUSE = """
+uniform sampler2D inside_mask : filter_linear, repeat_disable;
+uniform vec4 inside_frame = vec4(0.0);      // the mask's corner (scene metres) and one over its size; zero: not inside
+global uniform vec4 cut_room;
+"""
+HOUSE_CUT = """
+	vec3 in_p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 in_uv = (in_p.xz - inside_frame.xy) * inside_frame.zw;
+	bool in_me = inside_frame.z > 0.0 && in_uv == clamp(in_uv, 0.0, 1.0) && texture(inside_mask, in_uv).r > 0.5;
+	if (!FRONT_FACING && (!in_me || abs(COLOR.a - 0.5) < 0.02)) discard;
+	if (in_me && !IN_SHADOW_PASS) {
+		if (in_p.y > cut_room.x) discard;
+		float in_above = in_p.y - cut_room.y;
+		vec3 in_to = in_p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		if (cut_room.z > 0.5) {
+			if (in_above > 1.1 && dot(in_to.xz, normalize(cut_view.xz)) < 0.6) discard;
+		} else if (in_above > 0.8) {
+			float in_side = dot(in_to, cut_view.xyz);
+			float in_open = in_side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(in_to - cut_view.xyz * in_side)) : 0.0;
+			ivec2 in_px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (in_open * 0.95 > float(in_px.x * 2 + (in_px.x ^ in_px.y)) * 0.25) discard;
+		}
+	}"""
+HOUSE_EDGE = """
+	if (!FRONT_FACING) { ALBEDO = vec3(0.0); SPECULAR = 0.0; ROUGHNESS = 1.0; EMISSION = vec3(0.0085, 0.0095, 0.0100); }
+"""
 DISTANCE = "float dist = length(VERTEX);"
 PATCHES = {"Shaders/Trees/Canopy.gdshader": "leaves", "Shaders/Trees/TreeBark.gdshader": "leaves", "Shaders/Grass.gdshader": "grass",
-           "Shaders/building.gdshader": "distance", "Shaders/barrier.gdshader": "distance", "Shaders/map_road.gdshader": "distance",
+           "Shaders/building.gdshader": "house", "Shaders/barrier.gdshader": "distance", "Shaders/map_road.gdshader": "distance",
            "Shaders/terrain.gdshader": "distance", "Shaders/Water/Water.gdshader": "distance"}
 
 def patch(text, kind):
-    if kind == "distance":
+    if kind == "house":
+        assert "cull_back" in text
+        text = text.replace("cull_back", "cull_disabled").replace("void fragment() {", CUT + HOUSE + "void fragment() {" + HOUSE_CUT, 1)
+        end = text.rindex("}")
+        text = text[:end] + HOUSE_EDGE + text[end:]
+    if kind in ("distance", "house"):
         assert DISTANCE in text
         return text.replace(DISTANCE, "float dist = max(1.0, length(VERTEX) - 95.0);")
     if kind == "grass":

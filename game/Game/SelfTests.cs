@@ -53,6 +53,7 @@ public partial class Main
             {
                 _march = Vector3.Zero;
                 _you.Position = WorldOrigin.ToLocal(px, _world.Height(px, pz) + 0.1, pz); _you.Velocity = Vector3.Zero;
+                if (_you.TestMove(_you.GlobalTransform, Vector3.Up * 0.01f)) { GD.Print("[Wall] no room to stand there (entrance steps): left out"); continue; }
                 _march = _aim = (-wall).Rotated(Vector3.Up, Mathf.DegToRad(turn));
                 for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 var was = _you.GlobalPosition;

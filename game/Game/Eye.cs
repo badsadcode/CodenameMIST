@@ -21,6 +21,7 @@ public sealed partial class Eye : Node
     private float _yaw, _want, _zoom;
     private Vector3 _focus;
     private bool _placed;
+    private float _leaves = 1;
     private int _style = -1;
 
     /// <summary>The way the camera faces along the ground, and its right.</summary>
@@ -60,6 +61,14 @@ public sealed partial class Eye : Node
         var b = Camera.Basis;
         var p = _focus + b.Z * Back + b.X * ((spot.X - 0.5f) * _zoom * win.X / win.Y) + b.Y * ((0.5f - spot.Y) * _zoom);
         return p - b.Z * ((p.Y - y) / b.Z.Y);
+    }
+
+    /// <summary>The building the player is in: no mist in there.</summary>
+    public void Indoors(Texture2D? mask, Vector4 frame)
+    {
+        _leaves = mask != null ? 2.6f : 1;
+        if (mask != null) _air.SetShaderParameter("inside_mask", mask);
+        _air.SetShaderParameter("inside_frame", frame);
     }
 
     public void Shift(Vector3 by) => _focus -= by;
@@ -112,7 +121,7 @@ public sealed partial class Eye : Node
         _air.SetShaderParameter("lamps", lamps); _air.SetShaderParameter("lamp_colour", V(m.Lamp) * 0.34f);
         _air.SetShaderParameter("focus", target);
         _air.SetShaderParameter("outline", high ? 0f : _look.Outline);
-        RenderingServer.GlobalShaderParameterSet("cut_focus", new Vector4(target.X, target.Y, target.Z, 1));
+        RenderingServer.GlobalShaderParameterSet("cut_focus", new Vector4(target.X, target.Y, target.Z, _leaves));
         RenderingServer.GlobalShaderParameterSet("cut_view", new Vector4(-basis.Z.X, -basis.Z.Y, -basis.Z.Z, 0));
     }
 

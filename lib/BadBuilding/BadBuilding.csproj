@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- BadBuilding's source, compiled from its own folder for .NET 10 so that nothing is written there. -->
+  <!-- Tecton's building generator (BadBuilding), one fixed version of it, fetched into lib/Tecton by tools/borrow.py. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>BadBuilding.Core</AssemblyName>
     <RootNamespace>BadBuilding</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Source>../../../BadBuilding/src/BadBuilding.Core</Source>
+    <Source>../Tecton/BadBuilding/src/BadBuilding.Core</Source>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(Source)/**/*.cs" Exclude="$(Source)/obj/**;$(Source)/bin/**" LinkBase="BadBuilding" />

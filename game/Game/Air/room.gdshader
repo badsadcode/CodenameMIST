@@ -1,0 +1,56 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+
+// The insides of buildings (Rooms.cs). Everything above the storey the player is on is left out; walls between the camera
+// and the player open, as leaves do outside, or stand low, as the player likes. The cut edges of walls are dark.
+// Shadows keep the whole building, so rooms stay as dark as rooms are.
+
+uniform vec3 colour = vec3(0.6);      // linear
+uniform float strength = 1.0;         // alpha, for glass (GLASS below)
+uniform float rough = 0.9;
+uniform float metal = 0.0;
+uniform int finish = 0;               // 0 plain, 1 floorboards, 2 tiles
+instance uniform float cut_y = 1000000.0;      // scene height where this building ends; huge: not the one you're in
+global uniform vec4 cut_focus;
+global uniform vec4 cut_view;
+global uniform vec4 cut_room;         // x: where the building is cut, y: the floor you're on, z: 1 low walls
+
+float hash(vec2 p) {
+	uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+	return float(((q.x ^ q.y) * 1597334673u) >> 8u) / 16777215.0;
+}
+
+void fragment() {
+	vec3 p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (!IN_SHADOW_PASS && cut_y < 100000.0) {
+		if (p.y > cut_y) discard;
+		float above = p.y - cut_room.y;
+		vec3 to = p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		if (cut_room.z > 0.5) {
+			if (above > 1.1 && dot(to.xz, normalize(cut_view.xz)) < 0.6) discard;
+		} else if (above > 0.8) {
+			float side = dot(to, cut_view.xyz);
+			float open = side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(to - cut_view.xyz * side)) : 0.0;
+			ivec2 px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (open * 0.95 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
+		}
+	}
+	vec3 c = colour;
+	vec2 m = UV;
+	if (finish == 1) {
+		float row = floor(m.x / 0.11);
+		float along = m.y / 0.9 + hash(vec2(row, 3.0));
+		c *= 0.82 + 0.34 * hash(vec2(row, floor(along)));
+		c *= 1.0 - 0.35 * step(0.93, fract(m.x / 0.11));
+	} else if (finish == 2) {
+		vec2 t = m / 0.25;
+		c *= 0.92 + 0.14 * hash(floor(t));
+		c *= 1.0 - 0.3 * max(step(0.94, fract(t.x)), step(0.94, fract(t.y)));
+	}
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	SPECULAR = 0.3;
+	//GLASS
+	if (!FRONT_FACING) { ALBEDO = vec3(0.0); SPECULAR = 0.0; EMISSION = vec3(0.0085, 0.0095, 0.0100); }
+}

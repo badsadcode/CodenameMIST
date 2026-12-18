@@ -13,9 +13,9 @@ namespace BalticDrive.OnFoot
 
 namespace BalticDrive.World
 {
-    /// <summary>Baltic Drive remembers each building's shell here to furnish it when you walk in. Not in this test yet.</summary>
+    /// <summary>Where the map's workers report each building that can have an inside; ours are kept in Mist.Rooms.</summary>
     public static class Interiors
     {
-        public static void Register(BadBuilding.Interior.Shell shell, double x, double z) { }
+        public static void Register(BadBuilding.Interior.Shell shell, double x, double z) => Mist.Rooms.Known[shell.Id] = (shell, x, z);
     }
 }

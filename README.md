@@ -7,7 +7,7 @@ Read the **[Death Log](https://badsadcode.github.io/CodenameMIST/)**.
 ## The first test (`game/`)
 
 One small figure, one dark neighbourhood of real Warsaw, one torch, through chunky pixels. A test of the look, not a game.
-It needs Godot 4.8 .NET, the .NET 10 SDK, and Baltic Drive and BadBuilding cloned beside this folder, with Baltic Drive's
-built map of Poland. Then run `python tools/borrow.py` once, let Godot import `game/`, and start `Play Codename MIST.bat`.
+It needs Godot 4.8 .NET, the .NET 10 SDK, Baltic Drive cloned beside this folder with its built map of Poland, and Tecton
+(set `TECTON` to its folder). Then run `python tools/borrow.py` once, let Godot import `game/`, and start `Play Codename MIST.bat`.
 
 Map data © OpenStreetMap contributors (ODbL). Elevation: GUGiK. Vegetation: Lumen. People: BadCharacters.

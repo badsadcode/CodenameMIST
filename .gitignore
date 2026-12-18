@@ -5,6 +5,7 @@ HANDOFF.md
 game/Assets/
 game/Shaders/
 game/GameData/
+lib/Tecton/
 
 # Build output
 .godot/

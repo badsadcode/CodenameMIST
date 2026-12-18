@@ -15,7 +15,8 @@ namespace Mist;
 /// <summary>
 /// The first test: one small figure, one dark neighbourhood, one torch. Starts in a courtyard near Czerniakowska in Mokotów.
 /// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits),
-/// --kerbs (kerbs and walls), --fences=folder (goes over real fences), --atlas=folder (the map and a jump across Poland).
+/// --kerbs (kerbs and walls), --fences=folder (goes over real fences), --atlas=folder (the map and a jump across Poland),
+/// --rooms=folder (into the nearest block of flats, up its stairs, and out again).
 /// </summary>
 public partial class Main : Node
 {
@@ -33,6 +34,7 @@ public partial class Main : Node
     private TreeField _trees = null!;
     private GrassField _grass = null!;
     private PolandMap _map = null!;
+    private Rooms _rooms = null!;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
@@ -43,7 +45,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false } : Look.Load();
         _eye = new Eye(_look);
         AddChild(_eye);
@@ -74,9 +76,10 @@ public partial class Main : Node
             if (!IsInstanceValid(n)) return;
             foreach (var g in n.FindChildren("*", "GeometryInstance3D", true, false).Append(n).OfType<GeometryInstance3D>()) g.VisibilityRangeEnd = 0;
         }).CallDeferred();
+        _rooms = new Rooms();
         _you = new Figure();
         _night = new Night();
-        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _night, _you }) _eye.World.AddChild(n);
+        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _night, _you }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
@@ -86,6 +89,7 @@ public partial class Main : Node
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
         else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
+        else if (_args.TryGetValue("rooms", out folder)) _ = RoomsTest(folder);
         else if (_scripted) _ = Kerbs();
     }
 
@@ -98,7 +102,7 @@ public partial class Main : Node
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
-        _night.Jump(); _eye.Jump();
+        _night.Jump(); _eye.Jump(); _rooms.Jump();
         _waited = 0; _patience = 1.5; _whereIn = 0;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
@@ -122,6 +126,8 @@ public partial class Main : Node
             }
         return (x, z);
     }
+
+    private string Indoors() => _rooms.Here == null ? "" : $" · {(_rooms.Storey == 0 ? "ground floor" : $"floor {_rooms.Storey}")}{(_rooms.Room is { } r ? ", " + r.Kind.Replace('_', ' ') : "")}";
 
     private Control _words = null!;
 
@@ -208,13 +214,14 @@ public partial class Main : Node
         {
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
+        if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);
         _eye.Follow(_you.Seen, lean, _you.Torch.GlobalPosition, _you.Facing, _you.TorchOn, _night.Glows(), _night.Mist, dt);
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   M map   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   M map   1-4 the air   Tab look menu";
         }
     }
 

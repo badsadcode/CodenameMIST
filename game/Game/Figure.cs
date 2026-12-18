@@ -24,7 +24,7 @@ public sealed partial class Figure : CharacterBody3D
         SpotRange = 34, SpotAngle = 27, SpotAngleAttenuation = 0.6f, SpotAttenuation = 0.6f, ShadowEnabled = true, ShadowBias = 0.04f,
         ShadowBlur = 0.6f, LightSpecular = 0.3f, LightCullMask = ~Own, ShadowCasterMask = ~Own,
     };
-    private readonly OmniLight3D _near = new() { OmniRange = 6.5f, OmniAttenuation = 0.9f, LightSpecular = 0, Position = new Vector3(0, 2.4f, 0) };
+    private readonly OmniLight3D _near = new() { OmniRange = 6.5f, OmniAttenuation = 0.9f, LightSpecular = 0, ShadowCasterMask = ~Own, Position = new Vector3(0, 2.1f, 0) };
     /// <summary>Lights only the figure, so that it stands out from the ground.</summary>
     private readonly OmniLight3D _self = new() { OmniRange = 5, OmniAttenuation = 0.5f, LightSpecular = 0, LightCullMask = Own, Position = new Vector3(0, 3.2f, 0) };
     /// <summary>Holds the body and the torch; glides up and down where the figure itself steps.</summary>
@@ -49,6 +49,18 @@ public sealed partial class Figure : CharacterBody3D
     /// <summary>Where to go (along the ground, up to length 1), and the point to aim at.</summary>
     public Vector3 Go, LookAtPoint;
 
+    /// <summary>In a building that is open (its rooms light and hold you).</summary>
+    public bool Indoors;
+
+    /// <summary>In an open building or at its street door: the solid outside of buildings doesn't count, their rooms and
+    /// steps do.</summary>
+    public bool Through
+    {
+        get => _through;
+        set { _through = value; CollisionMask = Bodies.Ground | Bodies.Roads | Bodies.Props | Bodies.Interior | (value ? 0 : Bodies.Buildings); }
+    }
+    private bool _through;
+
     /// <summary>How fast the figure really moved in the last tick.</summary>
     public Vector3 Moved => _moved;
     /// <summary>Why the last climb was refused, for the self-test.</summary>
@@ -65,7 +77,7 @@ public sealed partial class Figure : CharacterBody3D
     {
         Name = "Figure";
         CollisionLayer = Bodies.Characters;
-        CollisionMask = Bodies.Ground | Bodies.Roads | Bodies.Buildings | Bodies.Props;
+        Through = false;      // (the rooms count outside too: the steps up to a street door are theirs)
         // The body hangs above the ground and only bumps into walls; Stand() measures the ground under the feet. A capsule
         // standing on the ground caught on kerbs (its round end met a 12 cm edge at 53 degrees, which counts as a wall), and a
         // SeparationRayShape3D for feet stalled on flat road where surfaces overlap.
@@ -86,8 +98,10 @@ public sealed partial class Figure : CharacterBody3D
     {
         var m = look.Mood;
         Torch.Visible = TorchOn;
-        Torch.LightColor = m.Torch; Torch.LightEnergy = 16f * look.Torch;
-        _near.LightColor = m.Ambient.Lerp(Colors.White, 0.3f); _near.LightEnergy = 0.45f;
+        Torch.LightColor = m.Torch; Torch.LightEnergy = (Indoors ? 8f : 16f) * look.Torch;
+        Torch.SpotAngle = Indoors ? 38 : 27;
+        _near.LightColor = m.Ambient.Lerp(Colors.White, 0.3f); _near.LightEnergy = Indoors ? 1.5f : 0.45f;
+        _near.ShadowEnabled = Indoors;       // lights your room, not the neighbours'
         _self.LightColor = m.Torch.Lerp(Colors.White, 0.5f); _self.LightEnergy = 1.1f;
     }
 
@@ -128,7 +142,7 @@ public sealed partial class Figure : CharacterBody3D
     /// run (<paramref name="running"/>) only low things count, and only just before they are reached.</summary>
     public bool TryClimb(Vector3 way, bool running = false)
     {
-        if (Frozen || Climbing || !_standing) return false;
+        if (Frozen || Climbing || !_standing || Through) return false;
         var space = GetWorld3D().DirectSpaceState;
         var at = GlobalPosition;
         way = (way with { Y = 0 }).Normalized();
@@ -210,11 +224,16 @@ public sealed partial class Figure : CharacterBody3D
     private void Stand(float dt)
     {
         var at = GlobalPosition;
-        float? ground = Ground(at);
-        // a crack between two pieces of ground: feel round it
-        for (int i = 0; i < 4 && ground == null; i++) ground = Ground(at + new Vector3(i == 0 ? 0.12f : i == 1 ? -0.12f : 0, 0, i == 2 ? 0.12f : i == 3 ? -0.12f : 0));
         _fall = _standing ? 0 : _fall + 18 * dt;
         float lowest = at.Y - (_standing ? StepUp + 0.05f : _fall * dt);
+        float? ground = Ground(at);
+        // feet have width: with nothing just under the middle, the edge of something beside it holds them (there is a gap as
+        // thin as a hair between a flight of stairs and its landing)
+        for (int i = 0; i < 16 && !(ground >= lowest); i++)
+        {
+            float r = i < 8 ? 0.1f : 0.2f, turn = i % 8 * MathF.PI / 4;
+            if (Ground(at + new Vector3(MathF.Cos(turn) * r, 0, MathF.Sin(turn) * r)) is { } side && side >= lowest) ground = side;
+        }
         _standing = ground >= lowest;
         GlobalPosition = at with { Y = _standing ? ground!.Value : lowest };
     }

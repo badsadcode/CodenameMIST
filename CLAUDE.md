@@ -14,9 +14,12 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   the copies: change the script. `game/Game/Stubs.cs` stands in for what we don't borrow. The plan is a library both games share.
 - `Eye.cs`: the small picture and the camera that stands on whole pixels. `Look.cs`: the moods and the Tab menu. `Night.cs`:
   moon, street lamps, eyes. `PolandMap.cs` and `Atlas.cs`: the map (M) and its pictures of the whole country. `Air/`: mist and outlines, and the final colours.
+- `Rooms.cs` and `Air/room.gdshader`: buildings you can walk into. Tecton makes the insides; the game uses the fixed version named
+  in `tools/borrow.py` (fetched into `lib/Tecton`, not in git). Never edit it here, never point at Tecton's working folder.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
-  above its limit) and `-- --fences=<folder>`. `-- --atlas=<folder>` checks the map and travelling. Add `--position -4000,-4000`
+  above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four
+  blocks of flats and up every stair. `-- --atlas=<folder>` checks the map and travelling. Add `--position -4000,-4000`
   before the `--` so that the test windows stay out of Tom's way.
 - Check: `bash tools/shots.sh <folder>` builds, walks about, saves pictures and timings. Look at the pictures.
 
