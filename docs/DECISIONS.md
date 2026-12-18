@@ -50,8 +50,12 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   Shader Demo" (`Air/pixel_edges.gdshaderinc`, with its licence). In the look menu under "Lines": Dark (as before), Dark and light
   (edges catch the light that is there), Peltola (as in the demo, where edges lean towards white and so glow at night). They cost
   nothing measurable. Dark stays the default until Tom picks.
+- **D24, 19 Dec 2026. Tecton moves to `5d7b283`**, which has the doorway fix of D22 (its only code change since `6eac8cb`), so our
+  patch is gone and `TECTON_FIXES` is empty. `bash tools/check.sh <folder>` runs every check; use it before and after moving the pin.
 
 ## Open
+
+- **Baltic Drive still has the shrunken openings**: it uses the older `BadBuilding` folder, which nobody has changed. Tom's call.
 
 - **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
   (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's

@@ -1,8 +1,10 @@
 # For Tecton
 
-Found while walking into its buildings from MGŁA. Tecton isn't changed from here; `tools/borrow.py` mends our own copy meanwhile.
+Found while walking into its buildings from MGŁA. Tecton isn't changed from here; `tools/borrow.py` can mend our own copy meanwhile.
 
-## Openings shrink on walls that run "against" the map's axes (in `6eac8cb`)
+Nothing open.
+
+## Mended in `5d7b283` (BadBuilding D71): openings shrank on walls that run "against" the map's axes
 
 `Interior/Shell.cs`, `Shell.OpeningsOf`: an opening's two ends are taken from the corners `(min.X, min.Z)` and `(max.X, max.Z)` of
 its quad's box. Those are the quad's corners only where x and z grow together along the wall. Where they run against each other

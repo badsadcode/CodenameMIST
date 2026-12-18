@@ -19,16 +19,12 @@ SOURCE, TARGET = ROOT.parent / "BalticDrive", ROOT / "game"
 # Tecton makes the buildings and their insides. It keeps changing, so the game uses exactly this version of it and moves on
 # only when we choose: change the line, run this, run the tests, look at the pictures.
 TECTON = Path(os.environ.get("TECTON", "D:/Sage/Tecton"))
-TECTON_VERSION = "6eac8cb"
+TECTON_VERSION = "5d7b283"
 
 # Mistakes found in that version and mended in our copy only, until Tecton has mended them itself (docs/FOR_TECTON.md). When a
 # newer version no longer has the old text, this stops and says so: take the fix out then.
-TECTON_FIXES = [
-    ("BadBuilding/src/BadBuilding.Core/Interior/Shell.cs",       # openings shrank on walls where x and z run against each other
-     "float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);",
-     "bool against = best.Dir.X * best.Dir.Y < 0;\n"
-     "                    float ta = Vector2.Dot(new Vector2(min.X, against ? max.Z : min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, against ? min.Z : max.Z) - best.A, best.Dir);"),
-]
+# Each: (file, the text as Tecton has it, the text mended). None now: the first one is in Tecton since 5d7b283.
+TECTON_FIXES = []
 
 def fetch_tecton():
     target, stamp = ROOT / "lib/Tecton", ROOT / "lib/Tecton/version.txt"
