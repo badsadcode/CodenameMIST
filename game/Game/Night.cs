@@ -13,7 +13,7 @@ public sealed partial class Night : Node3D
 {
     private readonly DirectionalLight3D _moon = new()
     {
-        ShadowEnabled = true, RotationDegrees = new Vector3(-48, 35, 0), DirectionalShadowMaxDistance = 130, LightAngularDistance = 0.4f,
+        ShadowEnabled = true, RotationDegrees = new Vector3(-48, 35, 0), DirectionalShadowMaxDistance = 190, DirectionalShadowSplit1 = 0.42f, LightAngularDistance = 0.4f,
         DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
     };
     private readonly Godot.Environment _env = new()
@@ -78,6 +78,7 @@ public sealed partial class Night : Node3D
         _time += dt;
         var m = look.Mood;
         _env.AmbientLightColor = m.Ambient; _env.AmbientLightEnergy = Mathf.Lerp(1.2f, 0.05f, look.Darkness);
+        _env.SsilEnabled = look.Style == 1;
         _moon.LightColor = m.Moon; _moon.LightEnergy = Mathf.Lerp(1.8f, 0.06f, look.Darkness);
         _bulb.AlbedoColor = m.Lamp * 2.2f;
         _glint.AlbedoColor = m.Lamp.Lerp(new Color(0.85f, 1f, 0.45f), 0.6f) * 1.6f;
@@ -98,6 +99,8 @@ public sealed partial class Night : Node3D
         if (look.Eyes == 1) Watch(world, you, eye, dt);
         else foreach (var e in _eyes) e.Node.Visible = false;
     }
+
+    public void Jump() { _posts.Clear(); _nextLook = 0; foreach (var e in _eyes) e.Node.Visible = false; }
 
     private void Weather(Look look, float dt)
     {

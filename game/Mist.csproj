@@ -14,6 +14,7 @@
     <Compile Include="$(Baltic)/Map/*.cs" LinkBase="Baltic/Map" />
     <Compile Include="$(Baltic)/World/*.cs" Exclude="$(Baltic)/World/Interiors.cs;$(Baltic)/World/Dropped.cs;$(Baltic)/World/FurnitureCatalog.cs" LinkBase="Baltic/World" />
     <Compile Include="$(Baltic)/Trees/*.cs" LinkBase="Baltic/Trees" />
+    <Compile Include="$(Baltic)/UI/MapVectors.cs" LinkBase="Baltic/UI" />
     <Compile Include="$(Baltic)/OnFoot/CharacterRig.cs;$(Baltic)/OnFoot/PlayerLook.cs" LinkBase="Baltic/OnFoot" />
   </ItemGroup>
   <ItemGroup>

@@ -7,7 +7,7 @@ OUT="$1"; shift
 mkdir -p "$OUT"
 dotnet build game/Mist.csproj -nologo -v q 2>&1 | grep -E 'error|rror\(s\)' | sort -u
 [ "${PIPESTATUS[0]}" = 0 ] || exit 1
-timeout 420 "$GODOT" --path game -- --shots="$OUT" "$@" > "$OUT/log.txt" 2>&1
+timeout 420 "$GODOT" --path game --position -4000,-4000 -- --shots="$OUT" "$@" > "$OUT/log.txt" 2>&1
 echo "exit $?"
 grep -E '^\[(Test|MapData)' "$OUT/log.txt"
 grep -iE 'error|exception' "$OUT/log.txt" | sort | uniq -c | sort -rn | head -20

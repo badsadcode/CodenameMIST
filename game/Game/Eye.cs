@@ -10,16 +10,18 @@ namespace Mist;
 /// </summary>
 public sealed partial class Eye : Node
 {
-    /// <summary>How far behind the player the camera stands (m); a parallel camera sees the same from any distance.</summary>
-    public const float Back = 60f;
+    /// <summary>How far behind the player the camera stands (m). A parallel camera sees the same from any distance; this far, it
+    /// stands above nearly every building that could be in front of it.</summary>
+    public const float Back = 110f;
     public readonly SubViewport World = new() { Name = "World", OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, PositionalShadowAtlasSize = 4096 };
-    public readonly Camera3D Camera = new() { Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.5f, Far = 260f };
+    public readonly Camera3D Camera = new() { Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.5f, Far = 320f };
     private readonly TextureRect _screen = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly ShaderMaterial _enlarge = new(), _air = new();
     private readonly Look _look;
     private float _yaw, _want, _zoom;
     private Vector3 _focus;
     private bool _placed;
+    private int _style = -1;
 
     /// <summary>The way the camera faces along the ground, and its right.</summary>
     public Vector3 Ahead => new(-MathF.Sin(_yaw), 0, -MathF.Cos(_yaw));
@@ -61,6 +63,18 @@ public sealed partial class Eye : Node
     }
 
     public void Shift(Vector3 by) => _focus -= by;
+    /// <summary>After a jump across the map: look at the player at once.</summary>
+    public void Jump() => _placed = false;
+
+    private void Style(bool high)
+    {
+        World.Msaa3D = high ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
+        World.PositionalShadowAtlasSize = high ? 8192 : 4096;
+        RenderingServer.DirectionalShadowAtlasSetSize(high ? 8192 : 4096, false);
+        var soft = high ? RenderingServer.ShadowQuality.SoftHigh : RenderingServer.ShadowQuality.SoftLow;
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(soft);
+        RenderingServer.PositionalSoftShadowFilterSetQuality(soft);
+    }
 
     /// <param name="ahead">How far the picture leans away from the player (aiming looks further that way).</param>
     public void Follow(Vector3 target, Vector3 ahead, Vector3 torchAt, Vector3 torchWay, bool torchOn, Vector4[] lamps, float mist, float dt)
@@ -71,14 +85,16 @@ public sealed partial class Eye : Node
         if (Turned) _yaw = Wanted;
         _zoom = Mathf.Lerp(_zoom, _look.Zoom, 1 - MathF.Exp(-8 * dt));
 
+        if (_style != _look.Style) Style((_style = _look.Style) == 1);
+        bool high = _style == 1;
         var win = GetWindow().Size;
-        int h = (int)_look.Pixels, w = Math.Max(16, (int)MathF.Round(h * win.X / (float)Math.Max(1, win.Y)));
+        int h = high ? Math.Max(16, win.Y) : (int)_look.Pixels, w = Math.Max(16, (int)MathF.Round(h * win.X / (float)Math.Max(1, win.Y)));
         if (World.Size != new Vector2I(w + 2, h + 2)) World.Size = new Vector2I(w + 2, h + 2);      // a spare pixel all round
         float unit = _zoom / h;
         Camera.Size = unit * (h + 2);
         var basis = Basis.FromEuler(new Vector3(-Mathf.DegToRad(_look.Tilt), _yaw, 0));
         var at = _focus + basis.Z * Back;
-        float a = at.Dot(basis.X) / unit, b = at.Dot(basis.Y) / unit, ra = MathF.Round(a), rb = MathF.Round(b);
+        float a = at.Dot(basis.X) / unit, b = at.Dot(basis.Y) / unit, ra = high ? a : MathF.Round(a), rb = high ? b : MathF.Round(b);
         Camera.Transform = new Transform3D(basis, at + basis.X * ((ra - a) * unit) + basis.Y * ((rb - b) * unit));
 
         var m = _look.Mood;
@@ -87,14 +103,15 @@ public sealed partial class Eye : Node
         _enlarge.SetShaderParameter("shadows", V(m.Shadows)); _enlarge.SetShaderParameter("lights", V(m.Lights)); _enlarge.SetShaderParameter("lift", V(m.Lift));
         _enlarge.SetShaderParameter("saturation", m.Saturation * _look.Saturation);
         _enlarge.SetShaderParameter("contrast", m.Contrast);
-        _enlarge.SetShaderParameter("steps", _look.Colours >= 40 ? 0f : _look.Colours);
+        _enlarge.SetShaderParameter("steps", high || _look.Colours >= 40 ? 0f : _look.Colours);
+        _enlarge.SetShaderParameter("whole", high);
         _air.SetShaderParameter("mist", _look.Haze * mist);
         _air.SetShaderParameter("mist_colour", V(m.Haze) * Mathf.Lerp(0.75f, 0.05f, _look.Darkness));
         _air.SetShaderParameter("torch_colour", V(m.Torch) * (torchOn ? 0.42f * _look.Torch : 0));
         _air.SetShaderParameter("torch_at", torchAt); _air.SetShaderParameter("torch_way", torchWay);
         _air.SetShaderParameter("lamps", lamps); _air.SetShaderParameter("lamp_colour", V(m.Lamp) * 0.34f);
         _air.SetShaderParameter("focus", target);
-        _air.SetShaderParameter("outline", _look.Outline);
+        _air.SetShaderParameter("outline", high ? 0f : _look.Outline);
         RenderingServer.GlobalShaderParameterSet("cut_focus", new Vector4(target.X, target.Y, target.Z, 1));
         RenderingServer.GlobalShaderParameterSet("cut_view", new Vector4(-basis.Z.X, -basis.Z.Y, -basis.Z.Z, 0));
     }

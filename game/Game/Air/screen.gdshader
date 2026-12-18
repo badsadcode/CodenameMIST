@@ -11,6 +11,7 @@ uniform vec3 lift = vec3(0.0);
 uniform float saturation = 1.0;
 uniform float contrast = 1.0;
 uniform float steps = 20.0;
+uniform bool whole = false;                 // high fidelity: the picture is as big as the window, nothing to enlarge
 
 float bayer(ivec2 p) {
 	const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -29,10 +30,13 @@ vec3 graded(vec3 c, ivec2 p) {
 void fragment() {
 	vec2 p = UV * seen + 1.0 + rest;
 	vec2 wide = max(fwidth(p), vec2(1e-5));
+	if (whole) { COLOR = vec4(graded(texelFetch(TEXTURE, ivec2(p), 0).rgb, ivec2(p)), 1.0); }
+	else {
 	ivec2 i = ivec2(floor(p)), top = textureSize(TEXTURE, 0) - 1;
 	vec2 f = clamp((fract(p) - (1.0 - wide)) / wide, 0.0, 1.0);      // only the last sliver of a pixel mixes with the next
 	ivec2 j = min(i + 1, top);
 	vec3 a = mix(graded(texelFetch(TEXTURE, i, 0).rgb, i), graded(texelFetch(TEXTURE, ivec2(j.x, i.y), 0).rgb, ivec2(j.x, i.y)), f.x);
 	vec3 b = mix(graded(texelFetch(TEXTURE, ivec2(i.x, j.y), 0).rgb, ivec2(i.x, j.y)), graded(texelFetch(TEXTURE, j, 0).rgb, j), f.x);
 	COLOR = vec4(mix(a, b, f.y), 1.0);
+	}
 }

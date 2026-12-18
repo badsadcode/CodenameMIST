@@ -10,12 +10,14 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - Every decision and its reason goes in `docs/DECISIONS.md`.
 - Godot 4.8 .NET at `F:\Godot4.8`, .NET 10 (Tom's choice, 18 December 2026).
 - **Baltic Drive is read-only from here.** `game/Mist.csproj` compiles its map, terrain, building and tree source from its own
-  folder; `tools/borrow.py` copies its art and shaders into `game/` (not in git) and adds our cutaway to the copies. Never edit
+  folder; `tools/borrow.py` copies its art and shaders into `game/` (not in git) and adds our small changes to the copies. Never edit
   the copies: change the script. `game/Game/Stubs.cs` stands in for what we don't borrow. The plan is a library both games share.
 - `Eye.cs`: the small picture and the camera that stands on whole pixels. `Look.cs`: the moods and the Tab menu. `Night.cs`:
-  moon, street lamps, eyes. `Caps.cs`: the dark tops of cut buildings. `Air/`: mist and outlines, and the final colours.
+  moon, street lamps, eyes. `PolandMap.cs` and `Atlas.cs`: the map (M) and its pictures of the whole country. `Air/`: mist and outlines, and the final colours.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
-- Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (must be stuck 0 times).
+- Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
+  above its limit) and `-- --fences=<folder>`. `-- --atlas=<folder>` checks the map and travelling. Add `--position -4000,-4000`
+  before the `--` so that the test windows stay out of Tom's way.
 - Check: `bash tools/shots.sh <folder>` builds, walks about, saves pictures and timings. Look at the pictures.
 
 ## The Death Log (`devlog/`)

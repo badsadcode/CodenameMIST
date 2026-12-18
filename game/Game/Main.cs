@@ -15,7 +15,7 @@ namespace Mist;
 /// <summary>
 /// The first test: one small figure, one dark neighbourhood, one torch. Starts in a courtyard near Czerniakowska in Mokotów.
 /// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits),
-/// --kerbs (crosses kerbs, counts where it gets stuck, quits).
+/// --kerbs (kerbs and walls), --fences=folder (goes over real fences), --atlas=folder (the map and a jump across Poland).
 /// </summary>
 public partial class Main : Node
 {
@@ -32,17 +32,18 @@ public partial class Main : Node
     private MapContentStreamer _content = null!;
     private TreeField _trees = null!;
     private GrassField _grass = null!;
-    private Caps _caps = null!;
-    private double _whereIn, _waited;
+    private PolandMap _map = null!;
+    private (int, int) _trimmedAt;
+    private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
     private Vector3 _march, _aim = Vector3.Forward;       // the self-test's hands
 
-    private bool Settled => _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _caps.Settled && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > 10);
+    private bool Settled => _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > _patience);
 
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = _args.ContainsKey("shots") || _args.ContainsKey("kerbs");
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false } : Look.Load();
         _eye = new Eye(_look);
         AddChild(_eye);
@@ -59,23 +60,47 @@ public partial class Main : Node
             var p = at.Split(',');
             lat = double.Parse(p[0], CultureInfo.InvariantCulture); lon = double.Parse(p[1], CultureInfo.InvariantCulture);
         }
-        var (x, z) = Open(lat, lon);
+        var asked = BalticDrive.Core.Projection.ToWorld(lat, lon);
+        var (x, z) = Open(asked.X, asked.Z);
         WorldOrigin.Reset(x, z);
 
         _terrain = new TerrainStreamer { Name = "Terrain", Levels = 4 };
         _content = new MapContentStreamer { Name = "Content", Radius = 220, CollisionRadius = 160, FarOn = false };
-        _trees = new TreeField { NearRange = 60, DetailRange = 130, ImpostorRange = 190 };
+        _trees = new TreeField { NearRange = 135, DetailRange = 165, ImpostorRange = 205 };
         _grass = new GrassField();
-        _caps = new Caps();
+        // its patches switch off 84 m from the camera, and ours stands 110 m back; the shader already thins them out round the player
+        _grass.ChildEnteredTree += n => Callable.From(() =>
+        {
+            if (!IsInstanceValid(n)) return;
+            foreach (var g in n.FindChildren("*", "GeometryInstance3D", true, false).Append(n).OfType<GeometryInstance3D>()) g.VisibilityRangeEnd = 0;
+        }).CallDeferred();
         _you = new Figure();
         _night = new Night();
-        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _caps, _night, _you }) _eye.World.AddChild(n);
+        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _night, _you }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
         WorldOrigin.Shifted += OnShift;
+        _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
+        _words.AddChild(_map);
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
+        else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
+        else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
         else if (_scripted) _ = Kerbs();
+    }
+
+    /// <summary>Straight to another place in Poland (T on the map).</summary>
+    private void Travel(double x, double z)
+    {
+        (x, z) = Open(x, z);
+        WorldOrigin.Reset(x, z);
+        _you!.Frozen = true; _you.Velocity = Vector3.Zero;
+        _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
+        _you.LookAtPoint = _you.Position + _you.Facing * 5;
+        _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
+        _night.Jump(); _eye.Jump();
+        _waited = 0; _patience = 1.5; _whereIn = 0;
+        _wait.Text = "Getting there..."; _wait.Visible = true;
     }
 
     public override void _ExitTree() => WorldOrigin.Shifted -= OnShift;
@@ -87,9 +112,8 @@ public partial class Main : Node
     }
 
     /// <summary>The nearest dry spot to the place asked for that isn't inside a building.</summary>
-    private (double X, double Z) Open(double lat, double lon)
+    private (double X, double Z) Open(double x, double z)
     {
-        var (x, z) = BalticDrive.Core.Projection.ToWorld(lat, lon);
         for (double r = 0; r < 200; r += 2)
             for (int i = 0; i < 12; i++)
             {
@@ -99,6 +123,8 @@ public partial class Main : Node
         return (x, z);
     }
 
+    private Control _words = null!;
+
     private void Words()
     {
         var layer = new CanvasLayer { Layer = 1 };
@@ -106,6 +132,7 @@ public partial class Main : Node
         var all = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         all.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(all);
+        _words = all;
         Label Text(string t, Control.LayoutPreset at, Control.GrowDirection across, Control.GrowDirection down, int size, float bright)
         {
             var l = new Label { Text = t, GrowHorizontal = across, GrowVertical = down };
@@ -134,6 +161,8 @@ public partial class Main : Node
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
         switch (k.PhysicalKeycode)
         {
+            case Key.M: _map.Toggle(); break;
+            case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
             case Key.F: _you.TorchOn = !_you.TorchOn; break;
             case Key.C: _you.Sneaking = !_you.Sneaking; break;
@@ -154,11 +183,12 @@ public partial class Main : Node
         if (_scripted) { _you.Go = _march; _you.Aiming = _march == Vector3.Zero; _you.LookAtPoint = _you.GlobalPosition + _aim * 10; }
         else
         {
-            static float Held(Key k) => Input.IsPhysicalKeyPressed(k) ? 1 : 0;
+            bool reading = _map.Visible;       // the hands are on the map
+            float Held(Key k) => !reading && Input.IsPhysicalKeyPressed(k) ? 1 : 0;
             if (_eye.Free) _eye.Turn(Held(Key.Q) - Held(Key.E), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
             _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
-            _you.Aiming = Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
+            _you.Aiming = !reading && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
             var spot = GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
             _you.LookAtPoint = _eye.Under(spot, _you.GlobalPosition.Y + 1);
             if (_you.Aiming)
@@ -170,7 +200,9 @@ public partial class Main : Node
 
         var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
         WorldOrigin.Follow(x, z);
-        _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f); _caps.Update(_world, x, z);
+        var square = ((int)Math.Floor(x / MapTile.Size), (int)Math.Floor(z / MapTile.Size));
+        if (square != _trimmedAt) { _trimmedAt = square; _world.Trim(x, z, 3); }      // forget the map far behind
+        _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f);
         if (_you.Frozen && Settled) { _you.Frozen = false; _wait.Visible = false; }
         if (!_you.Frozen && y < _world.Height(x, z) - 4)      // fell through a hole in the ground
         {
@@ -182,7 +214,7 @@ public partial class Main : Node
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift jog   Alt sprint   C sneak   Right mouse aim   Q E turn   Wheel distance   F torch   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   M map   1-4 the air   Tab look menu";
         }
     }
 
@@ -212,7 +244,8 @@ public partial class Main : Node
             _eye.Turn(1, 0); await Seconds(1.5); GD.Print($"[Test] settled on a quarter turn: {_eye.Turned}"); await Save("05_turned");
             _look.Darkness = 0.15f; _you.TorchOn = false; await Frames(5); await Save("06_dusk");
             _look.Darkness = 0.8f; _you.TorchOn = true; _look.Zoom = 14; await Seconds(1); await Save("07_close");
-            _look.Zoom = 44; await Seconds(1); await Save("08_far");
+            _look.Style = 1; await Seconds(1); await Save("07b_close_high");
+            _look.Zoom = 44; await Seconds(1); await Save("08_far_high"); _look.Style = 0; await Seconds(0.5); await Save("08_far");
             _look.Mist = 2; _look.Zoom = 18; await Seconds(1.6); await Save("08b_mist"); _look.Mist = 0; _menu.Toggle(); await Seconds(0.8); await Save("09_menu"); _menu.Toggle();
             var times = new List<double>();
             double gone = 0;
@@ -227,6 +260,12 @@ public partial class Main : Node
                 gone += Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Z - from.Z, 2));
                 if (way == Vector3.Right) await Save("10_running");
             }
+            _look.Style = 1; await Seconds(0.5); _march = _aim = Vector3.Right;
+            var high = new List<double>();
+            for (ulong a = Time.GetTicksUsec(), end = a + 4_000_000; a < end;) { await Frames(1); ulong b = Time.GetTicksUsec(); high.Add((b - a) / 1000.0); a = b; }
+            high.Sort();
+            GD.Print($"[Test] high fidelity: {high.Count / 4.0:F0} fps average, worst 1% {high[high.Count * 99 / 100]:F1} ms");
+            await Save("10b_high"); _look.Style = 0;
             _march = Vector3.Zero;
             times.Sort();
             var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
@@ -251,7 +290,7 @@ public partial class Main : Node
                 foreach (var side in new[] { Key.A, Key.D })      // there and back, in case one way is blocked
                 {
                     Press(side, true);
-                    for (int i = 0; i < 70; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); if (i > 45) top = Math.Max(top, new Vector2(_you.GetRealVelocity().X, _you.GetRealVelocity().Z).Length()); }
+                    for (int i = 0; i < 70; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); if (i > 45) top = Math.Max(top, new Vector2(_you.Moved.X, _you.Moved.Z).Length()); }
                     if (side == Key.D) await Save($"13_{(key == Key.None ? "walk" : key.ToString().ToLowerInvariant())}");
                     Press(side, false); await Seconds(0.3);
                 }
