@@ -20,8 +20,11 @@ namespace Mist;
 /// </summary>
 public sealed partial class Rooms : Node3D
 {
-    /// <summary>The kinds of buildings that open so far. Tecton has more; add its style names here (Shell.Styles).</summary>
-    public static readonly HashSet<string> Open = new() { "prl_block", "apartments" };
+    /// <summary>The kinds of buildings that open: every one Tecton can plan. A new kind in a newer Tecton opens by itself.</summary>
+    public static IReadOnlySet<string> Open => Shell.Styles;
+
+    /// <summary>How high a building is cut above the floor you're on, at most: halls and churches are far taller than a room.</summary>
+    private const float Tallest = 3.2f;
 
     /// <summary>Every building nearby that can have an inside, told by the map's workers: its shell and origin in the world.</summary>
     public static readonly ConcurrentDictionary<string, (Shell Shell, double X, double Z)> Known = new();
@@ -49,7 +52,8 @@ public sealed partial class Rooms : Node3D
         Vector3[] Walls, byte[] Mask, Vector2 MaskAt, Vector2 MaskSize, string Why);
 
     private readonly Dictionary<string, Inside> _loaded = new();
-    private readonly HashSet<string> _asked = new(), _none = new();
+    private readonly HashSet<string> _asked = new();
+    private readonly Dictionary<string, string> _none = new();
     private readonly ConcurrentQueue<Ready> _ready = new();
     private readonly Queue<(Inside In, ArrayMesh Mesh, (string Role, Vector3[] V, Vector3[] N, Vector2[] Uv) S)> _uploads = new();
     private readonly Dictionary<string, ShaderMaterial> _materials = new();
@@ -65,6 +69,8 @@ public sealed partial class Rooms : Node3D
     public Room? Room { get; private set; }
     public int Storey { get; private set; }
     public IEnumerable<Inside> All => _loaded.Values;
+    /// <summary>Whether Tecton could not plan a building's inside, and why.</summary>
+    public bool Shut(string id, out string why) => _none.TryGetValue(id, out why!);
     public bool Busy => _asked.Count > 0 || _uploads.Count > 0;
 
     public override void _Ready()
@@ -94,7 +100,7 @@ public sealed partial class Rooms : Node3D
         while (_ready.TryDequeue(out var r))
         {
             _asked.Remove(r.Id);
-            if (r.Model == null) { _none.Add(r.Id); Log.Info("Rooms", $"{r.Id} stays shut: {r.Why}"); }
+            if (r.Model == null) { _none[r.Id] = r.Why; Log.Info("Rooms", $"{r.Id} stays shut: {r.Why}"); }
             else Build(r);
         }
         if ((_scan -= dt) <= 0) { _scan = 0.3; Scan(you.GlobalPosition); }
@@ -118,7 +124,7 @@ public sealed partial class Rooms : Node3D
         if (_cutting is { } c)
         {
             var m = c.Model;
-            float floor = m.Floor + Storey * m.StoreyHeight, target = Here == c ? floor + m.StoreyHeight - 0.32f : m.Top + 1.5f;
+            float floor = m.Floor + Storey * m.StoreyHeight, target = Here == c ? floor + MathF.Min(m.StoreyHeight - 0.32f, Tallest) : m.Top + 1.5f;
             _cut = Mathf.Lerp(_cut, target, 1 - MathF.Exp(-11 * dt));
             if (Here != c && _cut > m.Top + 1) { _cutting = null; Whole(); }
             else
@@ -195,7 +201,7 @@ public sealed partial class Rooms : Node3D
         {
             double dx = px - k.X, dz = pz - k.Z;
             if (dx * dx + dz * dz > 500 * 500) { Known.TryRemove(id, out _); continue; }
-            if (!Open.Contains(k.Shell.Style) || _loaded.ContainsKey(id) || _asked.Contains(id) || _none.Contains(id)) continue;
+            if (!Open.Contains(k.Shell.Style) || _loaded.ContainsKey(id) || _asked.Contains(id) || _none.ContainsKey(id)) continue;
             if (From(k.Shell.Outer, (float)dx, (float)dz) > Near) continue;
             _asked.Add(id);
             int from = _from;

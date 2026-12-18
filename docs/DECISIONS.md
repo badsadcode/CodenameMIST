@@ -40,6 +40,12 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   set back under it, and the pavement there let the figure walk through the wall.
 - **D18, 18 Dec 2026. Feet have width** (20 cm round the middle): between Tecton's flights and landings there is a gap as thin as
   a hair, and a figure standing on a single point fell through it.
+- **D20, 19 Dec 2026. Every kind of building opens** (Tom, replacing D16): all the styles Tecton can plan, so a new kind in a newer
+  Tecton opens by itself. A building it can't plan stays shut. `bash tools/open.sh <folder>` visits real ones of each kind.
+- **D21, 19 Dec 2026. Halls and churches are cut 3.2 m above the floor**, not at their ceiling, or their walls would hide them.
+- **D22, 19 Dec 2026. Mistakes in Tecton are mended in our pinned copy only**, by `TECTON_FIXES` in `tools/borrow.py`, and written up
+  for Tecton in `docs/FOR_TECTON.md`. The script stops when a newer version has changed the mended place. First one: doorways and
+  windows shrank on walls turned against the map's axes.
 
 ## Open
 

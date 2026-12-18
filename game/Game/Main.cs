@@ -16,7 +16,8 @@ namespace Mist;
 /// The first test: one small figure, one dark neighbourhood, one torch. Starts in a courtyard near Czerniakowska in Mokotów.
 /// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits),
 /// --kerbs (kerbs and walls), --fences=folder (goes over real fences), --atlas=folder (the map and a jump across Poland),
-/// --rooms=folder (into the nearest block of flats, up its stairs, and out again).
+/// --rooms=folder (into the nearest block of flats, up its stairs, and out again),
+/// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
 public partial class Main : Node
 {
@@ -45,7 +46,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false } : Look.Load();
         _eye = new Eye(_look);
         AddChild(_eye);
@@ -90,6 +91,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
         else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
         else if (_args.TryGetValue("rooms", out folder)) _ = RoomsTest(folder);
+        else if (_args.TryGetValue("open", out folder)) _ = OpenTest(folder);
         else if (_scripted) _ = Kerbs();
     }
 

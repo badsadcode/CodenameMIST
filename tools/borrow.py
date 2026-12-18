@@ -6,6 +6,7 @@ project, so that has to be copied. The copies are not in git; run this again aft
 
     python tools/borrow.py
 """
+import hashlib
 import io
 import os
 import shutil
@@ -20,16 +21,31 @@ SOURCE, TARGET = ROOT.parent / "BalticDrive", ROOT / "game"
 TECTON = Path(os.environ.get("TECTON", "D:/Sage/Tecton"))
 TECTON_VERSION = "6eac8cb"
 
+# Mistakes found in that version and mended in our copy only, until Tecton has mended them itself (docs/FOR_TECTON.md). When a
+# newer version no longer has the old text, this stops and says so: take the fix out then.
+TECTON_FIXES = [
+    ("BadBuilding/src/BadBuilding.Core/Interior/Shell.cs",       # openings shrank on walls where x and z run against each other
+     "float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);",
+     "bool against = best.Dir.X * best.Dir.Y < 0;\n"
+     "                    float ta = Vector2.Dot(new Vector2(min.X, against ? max.Z : min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, against ? min.Z : max.Z) - best.A, best.Dir);"),
+]
+
 def fetch_tecton():
     target, stamp = ROOT / "lib/Tecton", ROOT / "lib/Tecton/version.txt"
-    if stamp.exists() and stamp.read_text() == TECTON_VERSION:
+    version = TECTON_VERSION + " " + hashlib.sha1(repr(TECTON_FIXES).encode()).hexdigest()[:8]
+    if stamp.exists() and stamp.read_text() == version:
         return
     packed = subprocess.run(["git", "-C", str(TECTON), "archive", TECTON_VERSION, "BadBuilding/src/BadBuilding.Core"], check=True, capture_output=True).stdout
     if target.exists():
         shutil.rmtree(target)
     with tarfile.open(fileobj=io.BytesIO(packed)) as t:
         t.extractall(target, filter="data")
-    stamp.write_text(TECTON_VERSION)
+    for file, old, new in TECTON_FIXES:
+        text = (target / file).read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            raise SystemExit(f"Tecton {TECTON_VERSION}: {file} has changed where we mend it. Look whether the fix is still needed.")
+        (target / file).write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+    stamp.write_text(version)
     print(f"Tecton {TECTON_VERSION} fetched")
 
 fetch_tecton()
@@ -66,6 +82,12 @@ HOUSE_CUT = """
 	vec2 in_uv = (in_p.xz - inside_frame.xy) * inside_frame.zw;
 	bool in_me = inside_frame.z > 0.0 && in_uv == clamp(in_uv, 0.0, 1.0) && texture(inside_mask, in_uv).r > 0.5;
 	if (!FRONT_FACING && (!in_me || abs(COLOR.a - 0.5) < 0.02)) discard;
+	// shop doors are glass and garage doors steel: open ones leave a gap as wide as a door
+	if (abs(COLOR.a - 0.5) < 0.02 || abs(COLOR.a - 0.72) < 0.02 || abs(COLOR.a - 0.6) < 0.02) {
+		vec4 in_doors[4] = vec4[4](open_door0, open_door1, open_door2, open_door3);
+		for (int i = 0; i < 4; i++)
+			if (in_doors[i].w > 0.0 && distance(in_p.xz, in_doors[i].xz) < 0.75 && abs(in_p.y - in_doors[i].y) < 1.1) discard;
+	}
 	if (in_me && !IN_SHADOW_PASS) {
 		if (in_p.y > cut_room.x) discard;
 		float in_above = in_p.y - cut_room.y;
