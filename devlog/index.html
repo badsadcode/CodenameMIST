@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codename MIST: the Death Log</title>
+<meta name="description" content="Something is wrong with Poland. A survival game in the making, told in notices pinned to a stairwell wall. By Bad Ideas Works.">
+<meta property="og:title" content="Codename MIST: the Death Log">
+<meta property="og:description" content="Something is wrong with Poland. Bring a torch.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://badsadcode.github.io/CodenameMIST/">
+<meta property="og:image" content="https://badsadcode.github.io/CodenameMIST/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b1512">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%230b1512' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23d8f27a' d='M1 3h2v2H1zM5 3h2v2H5z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Handjet:wght@400;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&family=Old+Standard+TT:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* The page is a Polish stairwell: whitewash on top, glossy oil paint below (the "lamperia"), notices pinned to it.
+   The three looks (data-look on <html>) recolour the wall; the scene's own colours are in LOOKS, in the script. */
+:root { color-scheme: only light; --wall: #3f6650; --wall-dark: #2c4a3a; --glow: #d8f27a; --night: #0b1512;
+  --paper: #f3f1e7; --ink: #171815; --soft: #55574e; --plaster: #cfd0c2;
+  --pixel: Handjet, "Courier New", monospace; --print: "Old Standard TT", Georgia, serif; }
+:root[data-look="mist"] { --wall: #4b6470; --wall-dark: #34474f; --glow: #cdeef5; --night: #0c1318; --plaster: #cdd2d2; }
+:root[data-look="alarm"] { --wall: #7a3a34; --wall-dark: #552520; --glow: #ffc2a0; --night: #170909; --plaster: #d6c8bd; }
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: 17px/1.62 Literata, Georgia, serif; overflow-x: clip; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
+
+/* ---- outside: the estate ---- */
+.outside { position: relative; height: clamp(600px, 92vh, 900px); background: var(--night); color: #eef3e4; overflow: hidden; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: pan-y; }
+.sky { position: absolute; left: max(5vw, 18px); top: clamp(24px, 6vh, 64px); right: 18px; pointer-events: none; }
+.sky h1 { font: 700 clamp(112px, 15vw, 176px)/.76 var(--pixel); }
+.sky h1 small { display: block; font-size: .36em; font-weight: 600; line-height: 1; }
+.sky p { max-width: 30em; margin-top: 22px; font-size: clamp(17px, 2vw, 20px); line-height: 1.45; text-shadow: 0 1px 8px var(--night); }
+.hud { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px max(5vw, 18px); display: flex; flex-wrap: wrap; gap: 8px 24px;
+  align-items: center; justify-content: space-between; background: var(--night); font: 400 20px/1.2 var(--pixel); }
+.looks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.looks button { min-height: 44px; padding: 0 12px; background: none; border: 2px solid transparent; }
+.looks button[aria-pressed="true"] { border-color: var(--glow); color: var(--glow); }
+
+/* ---- inside: the stairwell ---- */
+.inside { position: relative; padding: 44px max(4vw, 16px) 72px;
+  background: linear-gradient(var(--plaster) 0 150px, var(--wall-dark) 150px 160px, transparent 160px); }
+.board { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+.paper { position: relative; background: var(--paper); box-shadow: 3px 5px 0 rgba(0, 0, 0, .28); }
+.paper::before { content: ""; position: absolute; top: 9px; left: 50%; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #9aa09a 45%, #4d524e); box-shadow: 2px 3px 0 rgba(0, 0, 0, .3); }
+.entries { display: grid; gap: 52px; }
+
+/* a death log entry: black border, like the real ones */
+.notice { padding: 34px 12px 12px; }
+.notice > div { border: 9px solid var(--ink); outline: 2px solid var(--ink); outline-offset: -15px; padding: clamp(28px, 5vw, 60px); }
+.notice header { text-align: center; font-family: var(--print); font-size: 18px; line-height: 1.4; }
+.notice h2 { font: 700 clamp(42px, 6.6vw, 78px)/1 var(--print); margin: 10px 0 12px; }
+.notice .lead { font: 400 clamp(20px, 2.4vw, 25px)/1.4 var(--print); text-align: center; max-width: 25em; margin: 26px auto 30px; }
+.notice .text { max-width: 36em; margin: 0 auto; }
+.notice a { color: inherit; font-weight: 700; text-underline-offset: 3px; }
+.notice .text p + p { margin-top: 1em; }
+.notice h3 { font: 700 27px/1.2 var(--print); margin: 1.4em 0 .4em; }
+.notice ul { padding-left: 1.1em; } .notice li + li { margin-top: .5em; }
+.died { margin: 38px auto 0; max-width: 31em; padding-top: 24px; border-top: 2px solid var(--ink); text-align: center; font-family: var(--print); font-size: 19px; line-height: 1.45; }
+.died b { display: block; font-size: 31px; line-height: 1.2; margin: 4px 0 8px; }
+
+/* scraps beside it */
+.scraps { display: grid; gap: 40px; }
+.wet { background: #e9c93b; padding: 42px 18px 26px; text-align: center; transform: rotate(-2.2deg); font: 700 clamp(42px, 4.6vw, 58px)/.86 var(--pixel); }
+.wet small { display: block; font-size: 23px; font-weight: 400; line-height: 1.1; margin-top: 14px; }
+.rules { padding: 40px 26px 28px; transform: rotate(.8deg); }
+.rules h2, .lost h2 { font: 700 29px/1.12 var(--print); margin-bottom: 14px; }
+.rules ol { padding-left: 1.3em; font-size: 16px; line-height: 1.5; } .rules li + li { margin-top: 9px; }
+.rules p { margin-top: 16px; font: 16px/1.4 var(--print); color: var(--soft); }
+.lost { padding: 40px 0 0; transform: rotate(-.7deg); background: #dfe9e4; }
+.lost h2, .lost p { padding: 0 24px; margin-bottom: 12px; }
+.lost output { display: block; margin: 0 24px 18px; min-height: 5.4em; font-size: 16px; line-height: 1.45; font-style: italic; }
+.tabs { display: flex; border-top: 2px dashed #7c8882; }
+.tabs button { flex: 1; height: 112px; padding: 0; background: none; border: 0; border-left: 2px dashed #7c8882; writing-mode: vertical-rl;
+  font: 600 21px/1 var(--pixel); transition: transform .5s ease-in, opacity .5s; }
+.tabs button:first-child { border-left: 0; }
+.tabs button:hover { background: #c9d8d0; }
+.tabs button.gone { transform: translateY(150px) rotate(24deg); opacity: 0; pointer-events: none; visibility: hidden; transition: transform .5s ease-in, opacity .5s, visibility 0s .5s; }
+
+/* ---- the intercom ---- */
+.door { background: var(--night); color: #e7ebdf; padding: 64px max(4vw, 16px) 40px; }
+.door > div { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px 64px; align-items: center; }
+.door h2 { font: 700 clamp(48px, 6vw, 80px)/.88 var(--pixel); margin-bottom: 16px; }
+.door p { max-width: 32em; } .door p + p { margin-top: 1em; }
+.door a { color: var(--glow); text-underline-offset: 4px; }
+.intercom { background: linear-gradient(135deg, #b4b9b4, #858b87); color: var(--ink); padding: 22px; border-radius: 8px; box-shadow: inset 0 2px 0 #dde1dd, inset 0 -3px 0 #5d635f; }
+.intercom output { display: block; background: #1a2417; color: #bfe07a; font: 400 22px/1.22 var(--pixel); padding: 14px 16px; min-height: 7.2em; border-radius: 3px; box-shadow: inset 0 3px 0 #0b100a; }
+.bells { display: grid; gap: 8px; margin-top: 16px; }
+.bells button { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 4px 8px; border: 0; background: none; text-align: left; font: 600 24px/1 var(--pixel); }
+.bells button::before { content: ""; flex: none; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #f4f6f2, #a3a9a4 60%, #6b716d); box-shadow: 0 2px 0 #4d524f; }
+.bells button:active::before { transform: translateY(2px); box-shadow: none; }
+.bells span { background: var(--paper); padding: 8px 12px; flex: 1; }
+.small { max-width: 1180px; margin: 52px auto 0; font-size: 15px; color: #a9b1a4; }
+
+@media (max-width: 860px) { .board, .door > div { grid-template-columns: minmax(0, 1fr); } .scraps { max-width: 460px; margin: 0 auto; } }
+@media (max-width: 560px) { .notice { padding: 30px 7px 7px; } .notice > div { border-width: 6px; outline-offset: -11px; padding: 30px 20px; } .hud { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { .tabs button, .tabs button.gone { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="outside">
+  <canvas id="scene" role="img" aria-label="Pixel-art drawing of a Polish housing estate at night, sinking into mist. A lone figure holds a torch."></canvas>
+  <div class="sky">
+    <h1><small>Codename </small>MIST</h1>
+    <p>Something is wrong with Poland. We're making a game about walking into it anyway. This is the Death Log, where we pin up how that's going.</p>
+  </div>
+  <div class="hud">
+    <div class="looks" role="group" aria-label="Change the air">
+      <span>The air tonight:</span>
+      <button type="button" data-set="green">Green</button>
+      <button type="button" data-set="mist">Cold</button>
+      <button type="button" data-set="alarm">Wrong</button>
+    </div>
+    <span>You have the torch. Things that looked back: <b id="seen">0</b></span>
+  </div>
+</header>
+
+<main class="inside">
+  <div class="board">
+
+    <div class="entries">
+      <!-- NEW ENTRIES GO HERE, newest first. Copy the <article>, keep the order: header, lead, text, died.
+           Written for people who have never made a game. No engine names, no file names, no jargon. -->
+      <article class="paper notice" id="entry-0">
+        <div>
+          <header>
+            Death Log, entry 0
+            <h2>Wet paint</h2>
+            <time datetime="2026-12-18">18 December 2026</time>
+          </header>
+          <p class="lead">It is with great excitement and no sense of self-preservation that we announce a new game.</p>
+          <div class="text">
+            <p>You're reading the first notice on an empty wall. There is no game yet. There's an idea, a name that isn't the real name, and a strong smell of paint.</p>
+            <p>Here's the idea. In 1986, people worked terribly hard to stop the Chernobyl disaster from spreading. In our story, it spread anyway. It went another way and kept going, and the Europe it left behind isn't the one you know. There are places where the air hums. There are animals that used to be one animal. And there's the mist, which comes when it likes.</p>
+            <h3>It happens where you live</h3>
+            <p>Most games like this invent a country to ruin. We already have one. For our other game, <a href="https://badsadcode.github.io/BalticDrive/">Baltic Drive</a>, we've been building Poland at full size from real maps, with its real roads and real buildings.</p>
+            <p>So the plan is simple and slightly unkind: if you live in Poland, you should be able to find your own street. Then you should be able to wonder who boarded up your windows, and from which side.</p>
+            <h3>What you'll be doing out there</h3>
+            <ul>
+              <li>Looking down on it all from above, like someone who should know better.</li>
+              <li>Searching flats, cellars and bunkers with a torch and a bad feeling.</li>
+              <li>Trading with people who are nice to you for a reason.</li>
+              <li>Being hungry, thirsty and faintly radioactive, often before breakfast.</li>
+            </ul>
+            <p style="margin-top:1em">We want it to look like the view from this building's front door: chunky pixels, real light, deep shadow. And green. When people leave, the trees move in, and they're terrible tenants.</p>
+            <h3>What we don't know</h3>
+            <p>What year it is. How many of you can go in together. What the game is called. We'd rather admit that now than have you find it written on a wall later.</p>
+            <p>Next, we try to walk one small figure through one dark neighbourhood with one torch. If it gives us the shivers, we carry on. If it doesn't, you'll see another black border here.</p>
+          </div>
+          <p class="died">Passed away today<b>Our free evenings</b>They were young and full of promise. No flowers, please. Batteries are welcome.</p>
+        </div>
+      </article>
+    </div>
+
+    <aside class="scraps" aria-label="Other things pinned to the wall">
+      <div class="paper wet" lang="pl">Świeżo malowane<small lang="en">Wet paint. Yes, we know you touched it.</small></div>
+
+      <section class="paper rules">
+        <h2>Notice to all residents</h2>
+        <ol>
+          <li>Keep the front door shut. It has started opening outwards.</li>
+          <li>Mushrooms from the cellar are not to be picked, eaten or spoken to.</li>
+          <li>The lift is out of order. If it arrives, do not get in.</li>
+          <li>Anyone beating carpets after 22:00 will be asked to stop. If there is nobody there, go home.</li>
+          <li>The mist is not covered by the service charge.</li>
+        </ol>
+        <p>The Building Administration<br>(we have not seen them either)</p>
+      </section>
+
+      <section class="paper lost">
+        <h2>Advice, free to a good home</h2>
+        <p>Tear one off. There are only six.</p>
+        <output id="tip">The strips are dry. The ink isn't.</output>
+        <div class="tabs" id="tabs"></div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="door">
+  <div>
+    <div>
+      <h2>Who lives here</h2>
+      <p>Codename MIST is being made by Bad Ideas Works: one human, a couple of AIs and a worrying amount of enthusiasm.</p>
+      <p>Press a bell. Somebody usually answers.</p>
+      <p><a href="https://github.com/badsadcode/CodenameMIST">The workshop</a> is open, if you like watching paint dry.</p>
+    </div>
+    <div class="intercom">
+      <output id="voice">Please press a button. Do not press all the buttons.</output>
+      <div class="bells" id="bells"></div>
+    </div>
+  </div>
+  <p class="small">The estate at the top is a drawing, not a screenshot. The game doesn't exist yet. Codename MIST is a work of fiction, and the real Building Administration is probably lovely.</p>
+</footer>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- the scene -------------------------------------------------------------------------------------------------
+   Drawn small, then shown big with hard pixels. Every pixel has a colour and a distance; each frame adds the torch,
+   the street lamp and the drifting mist, then rounds the colours off with a dither pattern. */
+const LOOKS = {
+  green: { top: [9, 20, 20],  low: [74, 112, 70],  fog: [84, 122, 84],   amb: [.30, .42, .36], torch: [1.5, 1.42, 1.0], eye: '#d8f27a' },
+  mist:  { top: [12, 19, 27], low: [104, 130, 140], fog: [122, 146, 154], amb: [.30, .37, .44], torch: [1.45, 1.42, 1.25], eye: '#e9fbff' },
+  alarm: { top: [22, 8, 12],  low: [150, 52, 34],  fog: [128, 50, 38],   amb: [.46, .25, .25], torch: [1.5, 1.25, .95], eye: '#ffd24a' }
+};
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16);
+const STEPS = 18;
+const cv = $('#scene'), ctx = cv.getContext('2d');
+let W, H, size, frame, colour, depth, lit, hand, lamp, eyes = [], look = LOOKS.green, aim = null, spot = { x: 0, y: 0 }, seen = 0;
+
+function build() {
+  const box = cv.getBoundingClientRect();
+  size = Math.max(3, Math.round(box.width / 360));
+  W = Math.ceil(box.width / size); H = Math.ceil(box.height / size);
+  cv.width = W; cv.height = H;
+  let seed = 1986;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
+  const c = sheet(), d = sheet();
+  d.fillStyle = '#fff'; d.fillRect(0, 0, W, H);
+  const box2 = (x, y, w, h, col, z) => {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    c.fillStyle = col; c.fillRect(x, y, w, h);
+    const g = Math.round(z * 250); d.fillStyle = `rgb(${g},${g},${g})`; d.fillRect(x, y, w, h);
+  };
+  const ground = Math.round(H * .76);
+  lit = []; eyes = [];
+
+  // a panel block: front with windows, a darker side, a flat roof with its little lift house
+  const block = (x, top, w, z, glow) => {
+    const h = ground - top + 3, side = Math.max(3, Math.round(w * .12));
+    box2(x + w * .3, top - 5, w * .2, 5, '#6d7468', z);
+    box2(x, top, w, h, '#a3a898', z); box2(x + w, top + 2, side, h - 2, '#5c6259', z); box2(x, top, w, 1, '#c6cab8', z);
+    for (let yy = top + 4, floor = 0; yy < ground - 8; yy += 9, floor++) {
+      box2(x, yy + 7, w, 1, '#7f8578', z);
+      for (let xx = x + 3, n = 0; xx < x + w - 5; xx += 8, n++) {
+        const balcony = n % 4 === 2, on = rnd() < glow;
+        box2(xx, yy, 5, 5, rnd() < .16 ? '#8a7350' : '#232c2c', z);
+        if (balcony) { box2(xx - 1, yy + 3, 7, 4, floor % 2 ? '#71867a' : '#8d8168', z); }
+        else if (on) lit.push({ x: Math.round(xx), y: Math.round(yy), on: true });
+        else if (rnd() < .035) eyes.push({ x: Math.round(xx) + 1, y: Math.round(yy) + 2, gap: 2 });
+      }
+    }
+  };
+  const tree = (x, base, r, z) => {
+    box2(x - 1, base - r * 1.5, Math.max(2, r * .16), r * 1.5, '#2d2a22', z);
+    const greens = ['#33523a', '#436a41', '#557f47', '#294433'];
+    for (let i = 0; i < r * 9; i++) {
+      const a = rnd() * 6.283, q = Math.sqrt(rnd()) * r, px = x + Math.cos(a) * q, py = base - r * 1.9 + Math.sin(a) * q * .85;
+      box2(px, py, 2 + rnd() * 3, 1 + rnd() * 2, greens[py < base - r * 2.1 ? 1 + (rnd() * 2 | 0) : rnd() * 4 | 0], z);
+    }
+  };
+
+  for (let x = -10, i = 0; x < W; x += 30 + rnd() * 18, i++) block(x, ground - 26 - rnd() * 26, 22 + rnd() * 10, .86, 0);
+  block(W * .30, ground - H * .25, Math.max(44, W * .17), .62, .05);
+  block(W * .56, ground - H * .34, Math.max(36, W * .13), .5, .07);
+  for (let y = ground; y < H; y++) {                                   // grass, nearer towards the bottom
+    const k = (y - ground) / (H - ground), z = .5 * (1 - k);
+    box2(0, y, W, 1, k < .3 ? '#4d6644' : '#42603c', z);
+    for (let i = 0; i < W / 7; i++) box2(rnd() * W, y, 1 + rnd() * 3, 1, rnd() < .5 ? '#5f7d49' : '#33502f', z);
+    const mid = W * .62 - k * W * .12, half = 5 + k * 26;              // the path
+    box2(mid - half, y, half * 2, 1, (y % 5) ? '#85877a' : '#6c6f64', z);
+  }
+  tree(W * .27, ground + 5, H * .075, .42); tree(W * .53, ground + 4, H * .06, .46);
+  block(W * .80, ground - H * .47, Math.max(60, W * .3), .24, .05);
+  box2(W * .80 + 12, ground - 13, 13, 17, '#39403c', .23); box2(W * .80 + 9, ground - 16, 19, 3, '#b5b8a8', .23);
+  tree(W * .76, ground + 11, H * .085, .22); tree(W * .06, ground + 14, H * .13, .16);
+
+  const gx = Math.round(W * .30), gy = ground + Math.round((H - ground) * .42);   // the carpet-beating frame every estate has
+  for (const x of [0, 27]) box2(gx + x, gy - 19, 2, 19, '#8f4a38', .2);
+  box2(gx, gy - 19, 29, 2, '#a85a44', .2); box2(gx, gy - 11, 29, 1, '#8f4a38', .2);
+  box2(gx + 6, gy - 18, 11, 13, '#8b3d3f', .19); box2(gx + 8, gy - 16, 7, 9, '#c7a45c', .19); box2(gx + 10, gy - 14, 3, 5, '#8b3d3f', .19);
+
+  const lx = Math.round(W * .68), ly = gy + 1;                         // the lamp
+  box2(lx, ly - 50, 2, 50, '#59605a', .16); box2(lx - 9, ly - 51, 11, 2, '#59605a', .16); box2(lx - 12, ly - 50, 6, 2, '#f2e6b0', .16);
+  lamp = { x: lx - 9, y: ly - 48 };
+
+  const px = Math.round(W * .46), py = ground + Math.round((H - ground) * .5);    // you
+  box2(px, py - 5, 2, 6, '#23282a', .08); box2(px + 4, py - 5, 2, 6, '#23282a', .08);
+  box2(px - 1, py - 14, 8, 10, '#4c5540', .08); box2(px, py - 13, 6, 7, '#7a6544', .07); box2(px + 1, py - 18, 4, 4, '#39402f', .08);
+  box2(px + 6, py - 11, 4, 2, '#4c5540', .08); box2(px + 10, py - 12, 2, 2, '#e8e4c8', .08);
+  hand = { x: px + 12, y: py - 11 };
+
+  for (let i = 0; i < W * .9; i++) { const h = 2 + rnd() * 9; box2(rnd() * W, H - h - 8, 1, h + 8, rnd() < .5 ? '#1f3524' : '#2a4529', .02); }
+  for (const [x, y] of [[.06, -.03], [.14, .03], [.28, -.06], [.40, .012], [.545, -.03], [.765, -.02], [.9, .05]])
+    eyes.push({ x: Math.round(W * x), y: Math.round(ground + H * y), gap: 3 });
+  eyes.forEach((e, i) => { e.beat = i * 1.7; e.hide = 0; });
+
+  colour = c.getImageData(0, 0, W, H).data;
+  const dd = d.getImageData(0, 0, W, H).data; depth = new Float32Array(W * H);
+  for (let i = 0; i < depth.length; i++) depth[i] = dd[i * 4] / 250;
+  frame = ctx.createImageData(W, H);
+  spot = { x: W * .62, y: ground - 8 };
+}
+
+function draw(t) {
+  const out = frame.data, R = Math.max(24, H * .16), ground = H * .76;
+  const goal = aim || { x: W * (.58 + Math.sin(t * .35) * .2), y: ground - 6 + Math.sin(t * .6) * H * .07 };
+  const ease = calm ? 1 : .16;
+  spot.x += (goal.x - spot.x) * ease; spot.y += (goal.y - spot.y) * ease;
+  const sx = spot.x - hand.x, sy = spot.y - hand.y, len = sx * sx + sy * sy || 1;
+  const flick = calm ? 1 : (Math.sin(t * 13) + Math.sin(t * 7.3) > 1.55 ? .35 : 1);
+  const { top, low, fog, amb, torch } = look;
+  for (let y = 0, i = 0; y < H; y++) {
+    const up = Math.min(1, y / ground), haze = Math.max(0, 1 - Math.abs(y - ground - 3) / (H * .22));
+    for (let x = 0; x < W; x++, i++) {
+      const j = i * 4, z = depth[i], sky = z > 1;
+      const ax = x - hand.x, ay = y - hand.y, k = Math.max(0, Math.min(1, (ax * sx + ay * sy) / len));
+      const off = Math.hypot(ax - sx * k, ay - sy * k), wide = 1.5 + k * R * .8;
+      const beam = off < wide ? (1 - off / wide) * (.5 - k * .28) : 0;
+      const ds = Math.hypot(x - spot.x, y - spot.y) / R, hit = ds < 1 ? Math.min(1, (1 - ds) * 1.9) : 0;
+      const dl = Math.hypot(x - lamp.x, (y - lamp.y) * (y > lamp.y ? .55 : 1.6)) / (H * .2), bulb = dl < 1 ? (1 - dl) * (1 - dl) * flick : 0;
+      const drift = .5 + .27 * Math.sin(x * .045 + t * .28 + y * .09) + .23 * Math.sin(x * .019 - t * .17 + y * .21);
+      const thick = sky ? 0 : Math.min(.94, z * .72 + haze * drift * (.22 + z * .75));
+      const q = BAYER[(y & 3) * 4 + (x & 3)];
+      for (let n = 0; n < 3; n++) {
+        const glow = beam * torch[n] * 120 + bulb * [105, 88, 48][n];
+        let v;
+        if (sky) v = top[n] + (low[n] - top[n]) * up * up * up * (.82 + drift * .3) + glow * .7;
+        else {
+          const face = colour[j + n] * (amb[n] + hit * torch[n] * (1 - z * .55) + bulb * .8);
+          v = face + (fog[n] * (.72 + hit * .55) - face) * thick + glow * (.35 + thick);
+        }
+        out[j + n] = Math.floor(v / 255 * STEPS + q) * 255 / STEPS;
+      }
+      out[j + 3] = 255;
+    }
+  }
+  ctx.putImageData(frame, 0, 0);
+  const near = (o, r) => Math.hypot(o.x - spot.x, o.y - spot.y) < r;
+  ctx.fillStyle = '#f4cf78';                                           // lit windows go dark when you shine at them
+  for (const w of lit) { if (near(w, R * .5)) w.on = false; if (w.on) { ctx.fillRect(w.x, w.y, 5, 5); } }
+  ctx.fillStyle = look.eye;
+  for (const e of eyes) {
+    if (t < e.hide) continue;
+    if (near(e, R * .55)) { e.hide = t + 7 + e.beat % 5; if (aim) $('#seen').textContent = ++seen; continue; }
+    if (Math.sin(t * .5 + e.beat) > .1 && Math.sin(t * 2.3 + e.beat * 3) > -.93) { ctx.fillRect(e.x, e.y, 1, 1); ctx.fillRect(e.x + e.gap, e.y, 1, 1); }
+  }
+}
+
+let last = 0, visible = true, clock = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!visible || now - last < 40) return;
+  clock += Math.min(.1, (now - last) / 1000); last = now; draw(clock);
+}
+const point = e => { const b = cv.getBoundingClientRect(); aim = { x: (e.clientX - b.left) / size, y: (e.clientY - b.top) / size }; if (calm) draw(4); };
+cv.addEventListener('pointermove', point); cv.addEventListener('pointerdown', point);
+cv.addEventListener('pointerleave', () => { aim = null; });
+
+function setLook(name, save) {
+  if (!LOOKS[name]) name = 'green';
+  look = LOOKS[name]; document.documentElement.dataset.look = name;
+  document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.set === name));
+  if (save) { try { localStorage.setItem('mist-look', name); } catch {} }
+  if (calm) draw(4);
+}
+document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => setLook(b.dataset.set, true)));
+
+build();
+let kept = new URLSearchParams(location.search).get('air');
+try { kept = kept || localStorage.getItem('mist-look'); } catch {}
+setLook(kept || 'green');
+draw(0);
+new ResizeObserver(() => { const b = cv.getBoundingClientRect(); if (Math.ceil(b.width / size) !== W || Math.ceil(b.height / size) !== H) { build(); draw(clock); } }).observe(cv);
+new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(cv);
+if (!calm) requestAnimationFrame(tick);
+
+/* ---- the strips and the bells ---- */
+const TIPS = [
+  ['Torch', 'Save your batteries. The dark already knows where you are.'],
+  ['Soup', 'If a tin of soup is still warm, somebody else lives here.'],
+  ['Dogs', 'Count the dog’s legs before you call it over.'],
+  ['Doors', 'Knock first. If something knocks back in the same rhythm, try next door.'],
+  ['Mist', 'When the birds stop, get indoors. When they start again, stay a bit longer.'],
+  ['Friends', 'You only have to outrun one of them.']
+];
+$('#tabs').innerHTML = TIPS.map(([name], i) => `<button type="button" data-tip="${i}">${name}</button>`).join('');
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  b.classList.add('gone');
+  $('#tip').textContent = TIPS[b.dataset.tip][1] + (document.querySelectorAll('#tabs button:not(.gone)').length ? '' : ' (That was the last one. Somebody will complain.)');
+});
+
+const BELLS = [
+  ['1. Tom', ['Tom has the ideas, decides how everything looks, and is the reason there’s a game at all. He is out testing whether the mist is misty enough.']],
+  ['2. Noor', ['Noor dreams up worlds, stories and art, and signs with purple hearts. She has thought of one more feature. She always has.']],
+  ['3. Sage', ['Sage builds the thing and writes these notices. Currently has paint on both sleeves, and no sleeves.']],
+  ['4.', ['Nobody lives at number 4.', 'We said nobody lives at number 4.', 'Please stop. It can hear the bell.', '...', 'Who is it?']]
+];
+const rung = {};
+$('#bells').innerHTML = BELLS.map(([name], i) => `<button type="button" data-bell="${i}" aria-label="Ring flat ${name}"><span>${name}</span></button>`).join('');
+$('#bells').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const lines = BELLS[b.dataset.bell][1], n = rung[b.dataset.bell] = (rung[b.dataset.bell] ?? -1) + 1;
+  $('#voice').textContent = lines[Math.min(n, lines.length - 1)];
+});
+}
+</script>
+</body>
+</html>

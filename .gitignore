@@ -1,0 +1,7 @@
+# Private notes between sessions: local paths and undecided plans. This repo is public.
+HANDOFF.md
+
+# Build output
+.godot/
+bin/
+obj/

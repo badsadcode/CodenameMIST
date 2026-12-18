@@ -1,0 +1,38 @@
+# Publishes devlog/ to GitHub Pages (https://badsadcode.github.io/CodenameMIST/) whenever it changes on main.
+name: Devlog
+
+on:
+  push:
+    branches: [main]
+    paths: ["devlog/**", ".github/workflows/devlog.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: https://badsadcode.github.io/CodenameMIST/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: devlog
+      # Baltic Drive learnt that GitHub sometimes can't find the artifact it has just been given. So: one retry.
+      - id: first
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v4
