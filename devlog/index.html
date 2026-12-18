@@ -64,6 +64,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .notice .text p + p { margin-top: 1em; }
 .notice h3 { font: 700 27px/1.2 var(--print); margin: 1.4em 0 .4em; }
 .notice ul { padding-left: 1.1em; } .notice li + li { margin-top: .5em; }
+.notice figure { margin: 30px 0; }
+.notice figure img { display: block; width: 100%; height: auto; image-rendering: auto; background: var(--night); }
+.notice figcaption { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; justify-content: space-between; margin-top: 10px; font: 17px/1.4 var(--print); color: var(--soft); }
+.notice .looks { font: 400 20px/1.2 var(--pixel); color: var(--ink); }
+.notice .looks button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.notice .looks button:focus-visible { outline-color: var(--ink); }
 .died { margin: 38px auto 0; max-width: 31em; padding-top: 24px; border-top: 2px solid var(--ink); text-align: center; font-family: var(--print); font-size: 19px; line-height: 1.45; }
 .died b { display: block; font-size: 31px; line-height: 1.2; margin: 4px 0 8px; }
 
@@ -101,7 +107,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .small { max-width: 1180px; margin: 52px auto 0; font-size: 15px; color: #a9b1a4; }
 
 @media (max-width: 860px) { .board, .door > div { grid-template-columns: minmax(0, 1fr); } .scraps { max-width: 460px; margin: 0 auto; } }
-@media (max-width: 560px) { .notice { padding: 30px 7px 7px; } .notice > div { border-width: 6px; outline-offset: -11px; padding: 30px 20px; } .hud { font-size: 18px; } }
+@media (max-width: 560px) { .notice figure img { aspect-ratio: 4 / 3; object-fit: cover; } .notice { padding: 30px 7px 7px; } .notice > div { border-width: 6px; outline-offset: -11px; padding: 30px 20px; } .hud { font-size: 18px; } }
 @media (prefers-reduced-motion: reduce) { .tabs button, .tabs button.gone { transition: none; } }
 </style>
 </head>
@@ -130,6 +136,49 @@ button { font: inherit; color: inherit; cursor: pointer; }
     <div class="entries">
       <!-- NEW ENTRIES GO HERE, newest first. Copy the <article>, keep the order: header, lead, text, died.
            Written for people who have never made a game. No engine names, no file names, no jargon. -->
+      <article class="paper notice" id="entry-1">
+        <div>
+          <header>
+            Death Log, entry 1
+            <h2>The first walk</h2>
+            <time datetime="2026-12-18">18 December 2026, after dark</time>
+          </header>
+          <p class="lead">We are pleased to report that somebody went outside. We are more pleased to report that they came back.</p>
+          <div class="text">
+            <p>The last notice promised one small figure, one dark neighbourhood and one torch. Here they are. This is not a drawing.</p>
+          </div>
+          <figure>
+            <img id="walk" src="img/walk-green.webp" width="1600" height="830" alt="Seen from above at night: a small figure in a red jacket shines a torch over the grass beside a block of flats, next to a zebra crossing.">
+            <figcaption>Mokotów, Warsaw. The street is real. The person is braver than we are.
+              <span class="looks" role="group" aria-label="Change the air in the photograph">
+                <button type="button" data-set="green">Green</button>
+                <button type="button" data-set="mist">Cold</button>
+                <button type="button" data-set="alarm">Wrong</button>
+              </span>
+            </figcaption>
+          </figure>
+          <div class="text">
+            <h3>It's really there</h3>
+            <p>The crossing, the lawn, the flats and the lamp posts come from the map of the actual city. We didn't place them. We only turned off the lights, and then turned a few back on, because a street with two working lamps is much worse than a street with none.</p>
+            <p>You can change the air, too. Try the three buttons under the picture. We meant that for ourselves, to find the right look, but it turned out to be too much fun to keep to ourselves. When there's a game, the buttons will be in it, and you can decide what kind of bad night you're having.</p>
+            <h3>About the fog</h3>
+          </div>
+          <figure>
+            <img src="img/walk-crossing.webp" width="1600" height="830" loading="lazy" alt="The figure runs across a misty road towards a zebra crossing, between two glowing street lamps.">
+            <figcaption>Crossing at the crossing. Standards must be maintained.</figcaption>
+          </figure>
+          <div class="text">
+            <p>On our first evening there was fog everywhere, and it was beautiful, and after an hour we'd have paid good money to see a hedge. So the fog has been told it's weather. It comes, it stays a while, it goes home. Most nights are clear, which means you'll see exactly what's at the end of the street.</p>
+            <h3>What went wrong</h3>
+            <p>Our survivor can face the end of the world, but could not face the pavement. Every few kerbs, they simply stopped, like a horse. So we sent them across the road 92 times, in three parts of the city, until nothing stood in their way except walls.</p>
+            <p>The buildings still need manners. When one gets between you and the camera we slice it open, and at the moment that looks as if somebody has been at Warsaw with a bread knife. We're thinking about it.</p>
+            <p>But you'll remember the rule: if it gives us the shivers, we carry on.</p>
+            <p>We're carrying on.</p>
+          </div>
+          <p class="died">Passed away today<b>The kerb, aged 12 centimetres</b>It stood in our way to the very end. It is survived by all the other kerbs, which have been warned.</p>
+        </div>
+      </article>
+
       <article class="paper notice" id="entry-0">
         <div>
           <header>
@@ -199,7 +248,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
       <div class="bells" id="bells"></div>
     </div>
   </div>
-  <p class="small">The estate at the top is a drawing, not a screenshot. The game doesn't exist yet. Codename MIST is a work of fiction, and the real Building Administration is probably lovely.</p>
+  <p class="small">The estate at the top is a drawing. The pictures in entry 1 are real, from a test; the game around them doesn't exist yet. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Codename MIST is a work of fiction, and the real Building Administration is probably lovely.</p>
 </footer>
 
 <script>
@@ -364,6 +413,7 @@ function setLook(name, save) {
   if (!LOOKS[name]) name = 'green';
   look = LOOKS[name]; document.documentElement.dataset.look = name;
   document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.set === name));
+  $('#walk').src = `img/walk-${name}.webp`;
   if (save) { try { localStorage.setItem('mist-look', name); } catch {} }
   if (calm) draw(4);
 }
