@@ -1,0 +1,22 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Mist</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Baltic>../../BalticDrive/Game</Baltic>
+  </PropertyGroup>
+  <!-- The world (map, ground, buildings, trees) and the figure are Baltic Drive's own source, compiled from its folder and
+       never changed from here. For this first test only; the plan is a library both games share. -->
+  <ItemGroup>
+    <Compile Include="$(Baltic)/Core/Hash.cs;$(Baltic)/Core/Log.cs;$(Baltic)/Core/Projection.cs" LinkBase="Baltic/Core" />
+    <Compile Include="$(Baltic)/Map/*.cs" LinkBase="Baltic/Map" />
+    <Compile Include="$(Baltic)/World/*.cs" Exclude="$(Baltic)/World/Interiors.cs;$(Baltic)/World/Dropped.cs;$(Baltic)/World/FurnitureCatalog.cs" LinkBase="Baltic/World" />
+    <Compile Include="$(Baltic)/Trees/*.cs" LinkBase="Baltic/Trees" />
+    <Compile Include="$(Baltic)/OnFoot/CharacterRig.cs;$(Baltic)/OnFoot/PlayerLook.cs" LinkBase="Baltic/OnFoot" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../lib/BadBuilding/BadBuilding.csproj" />
+  </ItemGroup>
+</Project>

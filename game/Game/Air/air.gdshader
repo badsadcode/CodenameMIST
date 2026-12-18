@@ -1,0 +1,78 @@
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+
+// A sheet over the whole small picture: the mist lying on the ground (lit where the torch goes through it) and the dark
+// outlines round things.
+
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float mist = 0.5;
+uniform vec3 mist_colour;
+uniform vec3 torch_colour;
+uniform vec3 torch_at;
+uniform vec3 torch_way;
+uniform vec4 lamps[10];      // place, strength
+uniform vec3 lamp_colour;
+uniform vec3 focus;
+uniform float outline = 0.5;
+global uniform vec2 world_offset;
+
+// (whole numbers all the way: the usual fract() hash rounds differently in neighbouring cells this far from the map's
+// centre, which cut the mist into slabs)
+float hash(vec2 p) {
+	uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+	uint h = (q.x ^ q.y) * 1597334673u;
+	return float(h >> 8u) / 16777215.0;
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+vec3 seen_at(vec2 uv, mat4 inv) {
+	vec4 v = inv * vec4(uv * 2.0 - 1.0, texture(depth_tex, uv).r, 1.0);
+	return v.xyz / v.w;
+}
+
+void fragment() {
+	vec3 here = seen_at(SCREEN_UV, INV_PROJECTION_MATRIX);
+	vec3 p = (INV_VIEW_MATRIX * vec4(here, 1.0)).xyz;
+
+	// outline: this pixel is clearly nearer than one beside it, by more than the slope of the surface explains
+	vec2 px = 1.0 / VIEWPORT_SIZE;
+	float l = seen_at(SCREEN_UV - vec2(px.x, 0.0), INV_PROJECTION_MATRIX).z, r = seen_at(SCREEN_UV + vec2(px.x, 0.0), INV_PROJECTION_MATRIX).z;
+	float u = seen_at(SCREEN_UV - vec2(0.0, px.y), INV_PROJECTION_MATRIX).z, d = seen_at(SCREEN_UV + vec2(0.0, px.y), INV_PROJECTION_MATRIX).z;
+	float bend = max(2.0 * here.z - l - r, 2.0 * here.z - u - d);
+	float line = smoothstep(0.35, 0.9, bend) * outline;
+
+	// mist: banks drifting over the ground, thinner the higher you look, and a little thinner round you
+	vec2 w = p.xz + world_offset;
+	vec2 drift = vec2(TIME * 0.35, TIME * 0.14);
+	vec2 curl = vec2(noise(w * 0.11 + drift * 0.15), noise(w * 0.11 + 31.0 - drift * 0.12)) * 5.0;      // pulls the banks into wisps
+	vec2 q = vec2(w.x * 0.8 + w.y * 0.6, (w.y * 0.8 - w.x * 0.6) * 1.7);
+	float n = noise(q * 0.06 + curl * 0.12 + drift * 0.10) * 0.5 + noise(q * 0.17 + curl * 0.25 - drift * 0.12) * 0.27
+		+ noise(q * 0.45 + curl * 0.4 + drift * 0.3) * 0.15 + noise(q * 1.3 + curl - drift * 0.5) * 0.08;
+	float high = max(0.0, p.y - focus.y);
+	float bank = smoothstep(0.60 - mist * 0.5, 1.10 - mist * 0.5, n) * exp(-high / 2.6);
+	bank *= mix(0.45, 1.0, smoothstep(1.5, 7.0, distance(p.xz, focus.xz)));
+	bank = clamp(bank * min(1.0, mist * 1.5), 0.0, 0.85);
+
+	// the torch lights the mist it passes through
+	vec2 way = normalize(torch_way.xz + vec2(1e-5)), to = p.xz - torch_at.xz;
+	float along = dot(to, way), off = abs(dot(to, vec2(-way.y, way.x)));
+	float cone = step(0.0, along) * (1.0 - smoothstep(0.15, 0.5, off / max(along, 0.4))) * exp(-along / 9.0) * exp(-high / 1.6);
+	vec3 col = mist_colour + torch_colour * cone;
+	for (int i = 0; i < 10; i++) {
+		float from = distance(p.xz, lamps[i].xz);
+		col += lamp_colour * lamps[i].w * exp(-from * from / 34.0);
+	}
+
+	float a = 1.0 - (1.0 - bank) * (1.0 - line);
+	ALBEDO = a > 0.001 ? col * bank / a : vec3(0.0);
+	ALPHA = a;
+}

@@ -1,0 +1,254 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Codename MIST"
+config/version="0.0.1"
+run/main_scene="res://Game/Main.tscn"
+run/flush_stdout_on_print=true
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="CodenameMIST"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[dotnet]
+
+project/assembly_name="Mist"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+lights_and_shadows/positional_shadow/atlas_size=4096
+
+[shader_globals]
+
+; The first ones belong to Baltic Drive's shaders (copied by tools/borrow.py). The cut_ ones are ours: see Look.cs.
+cut_focus={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cut_view={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0)
+}
+world_offset={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+cloud_shadow={
+"type": "float",
+"value": 0.0
+}
+wetness={
+"type": "float",
+"value": 0.0
+}
+open_door0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+open_door1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+open_door2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+open_door3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+player_near={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sky_tint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+surf_reach={
+"type": "float",
+"value": 0.2
+}
+ocean_time={
+"type": "float",
+"value": 0.0
+}
+caustic_light={
+"type": "float",
+"value": 1.0
+}
+leaf_translucency={
+"type": "float",
+"value": 0.8
+}
+terrain_hue={
+"type": "float",
+"value": 1.0
+}
+rain_wetness={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+rain_now={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_dir_world={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sun_glow={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tree_a2c={
+"type": "float",
+"value": 0.0
+}
+tree_camera={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tree_lod={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tree_ranges={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+wind={
+"type": "vec4",
+"value": Vector4(0.7, 0.25, 0.7, 0.3)
+}
+wind_field={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+wind_map={
+"type": "sampler2D",
+"value": ""
+}
+wind_map_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0.45, 0)
+}
+cloud_layers={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sky_mood={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
+night_sky={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0.5)
+}
+star_rotation={
+"type": "mat3",
+"value": Basis(1, 0, 0, 0, 1, 0, 0, 0, 1)
+}
+sky_extra={
+"type": "vec4",
+"value": Vector4(0, 1, 1, 1)
+}
+sun_true={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 45)
+}
+aurora={
+"type": "float",
+"value": 0.0
+}
+cloud_types={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+weather_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+weather_map={
+"type": "sampler2D",
+"value": ""
+}
+air_map={
+"type": "sampler2D",
+"value": ""
+}
+ray_temporal={
+"type": "float",
+"value": 0.0
+}
+cloud_region={
+"type": "float",
+"value": 0.0
+}
+cloud_sea={
+"type": "float",
+"value": 0.0
+}
+cloud_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lightning={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_lens={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+relief_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_front={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+cloud_more={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1500)
+}
+cloud_v2={
+"type": "float",
+"value": 0.0
+}
+cloud_light={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+cloud_light_dir={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+cloud_fog={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_fog2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_dev={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}

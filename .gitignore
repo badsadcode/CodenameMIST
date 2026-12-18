@@ -1,6 +1,11 @@
 # Private notes between sessions: local paths and undecided plans. This repo is public.
 HANDOFF.md
 
+# Copied from Baltic Drive by tools/borrow.py
+game/Assets/
+game/Shaders/
+game/GameData/
+
 # Build output
 .godot/
 bin/

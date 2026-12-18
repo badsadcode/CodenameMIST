@@ -1,0 +1,102 @@
+using System;
+using Godot;
+
+namespace Mist;
+
+/// <summary>
+/// The camera and the pixels. The world is drawn small into its own viewport through a parallel (orthographic) camera that
+/// only ever stands on whole pixels, so nothing shimmers when it moves; the part of a pixel left over is made up when the
+/// picture is enlarged, so the movement is still smooth.
+/// </summary>
+public sealed partial class Eye : Node
+{
+    /// <summary>How far behind the player the camera stands (m); a parallel camera sees the same from any distance.</summary>
+    public const float Back = 60f;
+    public readonly SubViewport World = new() { Name = "World", OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, PositionalShadowAtlasSize = 4096 };
+    public readonly Camera3D Camera = new() { Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.5f, Far = 260f };
+    private readonly TextureRect _screen = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore };
+    private readonly ShaderMaterial _enlarge = new(), _air = new();
+    private readonly Look _look;
+    private float _yaw, _want, _zoom;
+    private Vector3 _focus;
+    private bool _placed;
+
+    /// <summary>The way the camera faces along the ground, and its right.</summary>
+    public Vector3 Ahead => new(-MathF.Sin(_yaw), 0, -MathF.Cos(_yaw));
+    public Vector3 Right => new(MathF.Cos(_yaw), 0, -MathF.Sin(_yaw));
+    public bool Free => _look.Turning == 2;
+    public bool Turned => MathF.Abs(Mathf.AngleDifference(_yaw, Wanted)) < 0.002f;
+    private float Step => _look.Turning == 0 ? MathF.PI / 2 : MathF.PI / 4;
+    private float Wanted => Free ? _want : MathF.Round(_want / Step) * Step;
+
+    public Eye(Look look) { _look = look; _zoom = look.Zoom; Name = "Eye"; }
+
+    public override void _Ready()
+    {
+        AddChild(World);
+        World.AddChild(Camera);
+        Camera.Current = true;
+        _air.Shader = GD.Load<Shader>("res://Game/Air/air.gdshader");
+        _air.RenderPriority = 127;
+        Camera.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _air, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        _enlarge.Shader = GD.Load<Shader>("res://Game/Air/screen.gdshader");
+        _screen.Material = _enlarge;
+        _screen.Texture = World.GetTexture();
+        _screen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var layer = new CanvasLayer { Layer = 0 };
+        layer.AddChild(_screen);
+        AddChild(layer);
+    }
+
+    /// <summary>One step of the turn (or, turning freely, a little of it).</summary>
+    public void Turn(float way, float dt) => _want = Free ? _want + way * dt * 1.9f : Wanted + way * Step;
+
+    /// <summary>The point at height <paramref name="y"/> under a spot on the screen (0..1 across and down).</summary>
+    public Vector3 Under(Vector2 spot, float y)
+    {
+        var win = GetWindow().Size;
+        var b = Camera.Basis;
+        var p = _focus + b.Z * Back + b.X * ((spot.X - 0.5f) * _zoom * win.X / win.Y) + b.Y * ((0.5f - spot.Y) * _zoom);
+        return p - b.Z * ((p.Y - y) / b.Z.Y);
+    }
+
+    public void Shift(Vector3 by) => _focus -= by;
+
+    public void Follow(Vector3 target, Vector3 torchAt, Vector3 torchWay, bool torchOn, Vector4[] lamps, float dt)
+    {
+        _focus = _placed ? _focus.Lerp(target, 1 - MathF.Exp(-9 * dt)) : target;
+        _placed = true;
+        _yaw = Mathf.LerpAngle(_yaw, Wanted, 1 - MathF.Exp(-7 * dt));
+        if (Turned) _yaw = Wanted;
+        _zoom = Mathf.Lerp(_zoom, _look.Zoom, 1 - MathF.Exp(-8 * dt));
+
+        var win = GetWindow().Size;
+        int h = (int)_look.Pixels, w = Math.Max(16, (int)MathF.Round(h * win.X / (float)Math.Max(1, win.Y)));
+        if (World.Size != new Vector2I(w + 2, h + 2)) World.Size = new Vector2I(w + 2, h + 2);      // a spare pixel all round
+        float unit = _zoom / h;
+        Camera.Size = unit * (h + 2);
+        var basis = Basis.FromEuler(new Vector3(-Mathf.DegToRad(_look.Tilt), _yaw, 0));
+        var at = _focus + basis.Z * Back;
+        float a = at.Dot(basis.X) / unit, b = at.Dot(basis.Y) / unit, ra = MathF.Round(a), rb = MathF.Round(b);
+        Camera.Transform = new Transform3D(basis, at + basis.X * ((ra - a) * unit) + basis.Y * ((rb - b) * unit));
+
+        var m = _look.Mood;
+        _enlarge.SetShaderParameter("seen", new Vector2(w, h));
+        _enlarge.SetShaderParameter("rest", new Vector2(a - ra, rb - b));
+        _enlarge.SetShaderParameter("shadows", V(m.Shadows)); _enlarge.SetShaderParameter("lights", V(m.Lights)); _enlarge.SetShaderParameter("lift", V(m.Lift));
+        _enlarge.SetShaderParameter("saturation", m.Saturation * _look.Saturation);
+        _enlarge.SetShaderParameter("contrast", m.Contrast);
+        _enlarge.SetShaderParameter("steps", _look.Colours >= 40 ? 0f : _look.Colours);
+        _air.SetShaderParameter("mist", _look.Haze);
+        _air.SetShaderParameter("mist_colour", V(m.Haze) * Mathf.Lerp(0.75f, 0.05f, _look.Darkness));
+        _air.SetShaderParameter("torch_colour", V(m.Torch) * (torchOn ? 0.42f * _look.Torch : 0));
+        _air.SetShaderParameter("torch_at", torchAt); _air.SetShaderParameter("torch_way", torchWay);
+        _air.SetShaderParameter("lamps", lamps); _air.SetShaderParameter("lamp_colour", V(m.Lamp) * 0.34f);
+        _air.SetShaderParameter("focus", target);
+        _air.SetShaderParameter("outline", _look.Outline);
+        RenderingServer.GlobalShaderParameterSet("cut_focus", new Vector4(target.X, target.Y, target.Z, 1));
+        RenderingServer.GlobalShaderParameterSet("cut_view", new Vector4(-basis.Z.X, -basis.Z.Y, -basis.Z.Z, 0));
+    }
+
+    private static Vector3 V(Color c) => new(c.R, c.G, c.B);
+}

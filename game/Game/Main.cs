@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using BalticDrive.Core;
+using BalticDrive.Map;
+using BalticDrive.Trees;
+using BalticDrive.World;
+using Godot;
+
+namespace Mist;
+
+/// <summary>
+/// The first test: one small figure, one dark neighbourhood, one torch. Starts in a courtyard near Czerniakowska in Mokotów.
+/// Options after "--": --at=lat,lon (anywhere in the map), --map=folder, --shots=folder (takes pictures, times itself, quits).
+/// </summary>
+public partial class Main : Node
+{
+    private readonly Dictionary<string, string> _args = OS.GetCmdlineUserArgs().Where(a => a.StartsWith("--"))
+        .Select(a => a[2..].Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : "");
+    private Look _look = null!;
+    private Eye _eye = null!;
+    private Figure? _you;
+    private Night _night = null!;
+    private LookMenu _menu = null!;
+    private Label _wait = null!, _where = null!;
+    private MapWorld _world = null!;
+    private TerrainStreamer _terrain = null!;
+    private MapContentStreamer _content = null!;
+    private TreeField _trees = null!;
+    private GrassField _grass = null!;
+    private Caps _caps = null!;
+    private double _whereIn, _waited;
+    private bool _scripted;
+    private Vector3 _march, _aim = Vector3.Forward;       // the self-test's hands
+
+    private bool Settled => _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _caps.Settled && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > 10);
+
+    public override void _Ready()
+    {
+        Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
+        _scripted = _args.ContainsKey("shots");
+        _look = _scripted ? new Look { Keep = false } : Look.Load();
+        _eye = new Eye(_look);
+        AddChild(_eye);
+        Words();
+
+        string dir = _args.GetValueOrDefault("map", Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "../../BalticDrive/map")));
+        string? name = new[] { "poland", "mazowsze" }.FirstOrDefault(n => File.Exists(MapData.IndexPath(dir, n)));
+        if (name == null) { _wait.Text = $"No map found in {dir}"; SetProcess(false); return; }
+        BadBuildingAdapter.Enabled = true;
+        _world = new MapWorld(new MapData(dir, name));
+        double lat = 52.20917, lon = 21.06282;
+        if (_args.TryGetValue("at", out var at))
+        {
+            var p = at.Split(',');
+            lat = double.Parse(p[0], CultureInfo.InvariantCulture); lon = double.Parse(p[1], CultureInfo.InvariantCulture);
+        }
+        var (x, z) = Open(lat, lon);
+        WorldOrigin.Reset(x, z);
+
+        _terrain = new TerrainStreamer { Name = "Terrain", Levels = 4 };
+        _content = new MapContentStreamer { Name = "Content", Radius = 220, CollisionRadius = 160, FarOn = false };
+        _trees = new TreeField { NearRange = 60, DetailRange = 130, ImpostorRange = 190 };
+        _grass = new GrassField();
+        _caps = new Caps();
+        _you = new Figure();
+        _night = new Night();
+        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _caps, _night, _you }) _eye.World.AddChild(n);
+        _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
+        _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
+        _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
+        WorldOrigin.Shifted += OnShift;
+        if (_scripted) _ = Shots(_args["shots"]);
+    }
+
+    public override void _ExitTree() => WorldOrigin.Shifted -= OnShift;
+
+    private void OnShift(double dx, double dz)
+    {
+        var by = new Vector3((float)dx, 0, (float)dz);
+        _you!.Position -= by; _you.LookAtPoint -= by; _eye.Shift(by); _night.Shift(by);
+    }
+
+    /// <summary>The nearest dry spot to the place asked for that isn't inside a building.</summary>
+    private (double X, double Z) Open(double lat, double lon)
+    {
+        var (x, z) = BalticDrive.Core.Projection.ToWorld(lat, lon);
+        for (double r = 0; r < 200; r += 2)
+            for (int i = 0; i < 12; i++)
+            {
+                double px = x + Math.Cos(i * Math.Tau / 12) * r, pz = z + Math.Sin(i * Math.Tau / 12) * r;
+                if (!_world.InBuilding(px, pz, 2.5f) && float.IsNaN(_world.Water(px, pz))) return (px, pz);
+            }
+        return (x, z);
+    }
+
+    private void Words()
+    {
+        var layer = new CanvasLayer { Layer = 1 };
+        AddChild(layer);
+        var all = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        all.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(all);
+        Label Text(string t, Control.LayoutPreset at, Control.GrowDirection across, Control.GrowDirection down, int size, float bright)
+        {
+            var l = new Label { Text = t, GrowHorizontal = across, GrowVertical = down };
+            l.AddThemeFontSizeOverride("font_size", size);
+            l.AddThemeColorOverride("font_color", new Color(0.85f, 0.92f, 0.82f, bright));
+            l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, bright)); l.AddThemeConstantOverride("outline_size", 4);
+            all.AddChild(l);
+            l.SetAnchorsAndOffsetsPreset(at, Control.LayoutPresetMode.Minsize, 14);
+            return l;
+        }
+        Text("Map data © OpenStreetMap contributors", Control.LayoutPreset.BottomRight, Control.GrowDirection.Begin, Control.GrowDirection.Begin, 13, 0.6f);
+        _where = Text("", Control.LayoutPreset.BottomLeft, Control.GrowDirection.End, Control.GrowDirection.Begin, 16, 0.8f);
+        _wait = Text("The mist is lifting...", Control.LayoutPreset.Center, Control.GrowDirection.Both, Control.GrowDirection.Both, 30, 1);
+        _menu = new LookMenu(_look);
+        all.AddChild(_menu);
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (_you == null) return;
+        if (e is InputEventMouseButton { Pressed: true } b)
+        {
+            if (b.ButtonIndex == MouseButton.WheelUp) _look.Zoom = Math.Max(14, _look.Zoom - 2);
+            if (b.ButtonIndex == MouseButton.WheelDown) _look.Zoom = Math.Min(46, _look.Zoom + 2);
+        }
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        switch (k.PhysicalKeycode)
+        {
+            case Key.Tab: _menu.Toggle(); break;
+            case Key.F: _you.TorchOn = !_you.TorchOn; break;
+            case Key.Q: if (!_eye.Free) _eye.Turn(1, 0); break;
+            case Key.E: if (!_eye.Free) _eye.Turn(-1, 0); break;
+            case Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4: _look.Air = (int)(k.PhysicalKeycode - Key.Key1); _look.Save(); break;
+            case Key.F11: GetWindow().Mode = GetWindow().Mode == Window.ModeEnum.Fullscreen ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen; break;
+            case Key.Escape: if (_menu.Visible) _menu.Toggle(); else { _look.Save(); GetTree().Quit(); } break;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_you == null) return;
+        float dt = (float)Math.Min(delta, 0.1);
+        _waited += delta;
+        if (_scripted) { _you.Go = _march; _you.LookAtPoint = _you.GlobalPosition + _aim * 10; }
+        else
+        {
+            static float Held(Key k) => Input.IsPhysicalKeyPressed(k) ? 1 : 0;
+            if (_eye.Free) _eye.Turn(Held(Key.Q) - Held(Key.E), dt);
+            _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
+            _you.Hurry = Held(Key.Shift) > 0;
+            _you.LookAtPoint = _eye.Under(GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size, _you.GlobalPosition.Y + 1);
+        }
+
+        var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
+        WorldOrigin.Follow(x, z);
+        _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f); _caps.Update(_world, x, z);
+        if (_you.Frozen && Settled) { _you.Frozen = false; _wait.Visible = false; }
+        if (!_you.Frozen && y < _world.Height(x, z) - 4)      // fell through a hole in the ground
+        {
+            _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
+        }
+        _you.Light(_look);
+        _night.Update(_look, _world, _content, _you, _eye, dt);
+        _eye.Follow(_you.GlobalPosition, _you.Torch.GlobalPosition, _you.Facing, _you.TorchOn, _night.Glows(), dt);
+        if ((_whereIn -= delta) < 0)
+        {
+            _whereIn = 1;
+            _where.Text = $"{_world.WhereAmI(x, z)}\nWASD walk   Shift run   Mouse look   Q E turn   Wheel distance   F torch   1-4 the air   Tab look menu";
+        }
+    }
+
+    // ---- the self-test -----------------------------------------------------------------------------------------------
+
+    private async Task Shots(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+            async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+            async Task Save(string name)
+            {
+                await Frames(3);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            }
+            ulong t0 = Time.GetTicksMsec();
+            while (_you!.Frozen && Time.GetTicksMsec() - t0 < 180000) await Frames(1);
+            GD.Print($"[Test] ready: {!_you.Frozen} after {(Time.GetTicksMsec() - t0) / 1000.0:F1} s; terrain missing {_terrain.Missing}, cells {_content.Cells}, trees {_trees.Instances3D}");
+            _aim = new Vector3(0.6f, 0, -0.8f);
+            await Seconds(1.5); await Save("01_green");
+            for (int i = 1; i < Mood.All.Length; i++) { _look.Air = i; await Frames(5); await Save($"0{i + 1}_{Mood.All[i].Name.ToLowerInvariant()}"); }
+            _look.Air = 0;
+            _eye.Turn(1, 0); await Seconds(1.5); GD.Print($"[Test] settled on a quarter turn: {_eye.Turned}"); await Save("05_turned");
+            _look.Darkness = 0.15f; _you.TorchOn = false; await Frames(5); await Save("06_dusk");
+            _look.Darkness = 0.8f; _you.TorchOn = true; _look.Zoom = 14; await Seconds(1); await Save("07_close");
+            _look.Zoom = 44; await Seconds(1); await Save("08_far");
+            _look.Zoom = 18; _menu.Toggle(); await Seconds(0.8); await Save("09_menu"); _menu.Toggle();
+            var times = new List<double>();
+            double gone = 0;
+            _you.Hurry = true;
+            foreach (var way in new[] { Vector3.Right, Vector3.Back, Vector3.Left, Vector3.Forward })
+            {
+                _march = _aim = way;
+                var from = WorldOrigin.ToWorld(_you.GlobalPosition);
+                ulong a = Time.GetTicksUsec(), end = a + 5_000_000;
+                while (a < end) { await Frames(1); ulong b = Time.GetTicksUsec(); times.Add((b - a) / 1000.0); a = b; }
+                var to = WorldOrigin.ToWorld(_you.GlobalPosition);
+                gone += Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Z - from.Z, 2));
+                if (way == Vector3.Right) await Save("10_running");
+            }
+            _march = Vector3.Zero;
+            times.Sort();
+            var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
+            GD.Print($"[Test] ran 20 s, {gone:F0} m: {times.Count / 20.0:F0} fps average, median {times[times.Count / 2]:F1} ms, worst 1% {times[times.Count * 99 / 100]:F1} ms, longest {times[^1]:F1} ms; lamps lit {_night.LampsLit} of {_night.LampsWorking} working nearby, above ground by {y - _world.Height(x, z):F2} m");
+            await Seconds(1); await Save("11_after");
+
+            // the real keys and the real mouse maths
+            _scripted = false; _you.Hurry = false;
+            void Press(Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
+            async Task Tap(Key k) { Press(k, true); await Frames(3); Press(k, false); await Frames(3); }
+            var walked = new List<string>();
+            foreach (var (key, way) in new[] { (Key.W, _eye.Ahead), (Key.S, -_eye.Ahead), (Key.A, -_eye.Right), (Key.D, _eye.Right) })
+            {
+                var was = _you.GlobalPosition;
+                Press(key, true); await Seconds(0.7); Press(key, false); await Seconds(0.3);
+                walked.Add($"{key} {(_you.GlobalPosition - was).Dot(way):F1} m");
+            }
+            bool torch = _you.TorchOn, menu = _menu.Visible; var ahead = _eye.Ahead;
+            await Tap(Key.F); await Tap(Key.Key2); await Tap(Key.Tab); await Tap(Key.Q); await Seconds(1.5);
+            var mark = _you.GlobalPosition + new Vector3(4, 1, -3);
+            var spot = (_eye.Camera.UnprojectPosition(mark) - Vector2.One) / (_eye.World.Size - new Vector2I(2, 2));
+            GD.Print($"[Test] keys: {string.Join(", ", walked)}; F {torch != _you.TorchOn}, 2 {_look.Air == 1}, Tab {menu != _menu.Visible}, Q {ahead.Dot(_eye.Ahead) < 0.01f}; mouse off by {_eye.Under(spot, mark.Y).DistanceTo(mark) * 100:F0} cm");
+            await Save("12_menu_by_key");
+        }
+        catch (Exception e) { GD.PushError("[Test] " + e); }
+        GetTree().Quit();
+    }
+}
