@@ -52,10 +52,11 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   nothing measurable. Dark stays the default until Tom picks.
 - **D24, 19 Dec 2026. Tecton moves to `5d7b283`**, which has the doorway fix of D22 (its only code change since `6eac8cb`), so our
   patch is gone and `TECTON_FIXES` is empty. `bash tools/check.sh <folder>` runs every check; use it before and after moving the pin.
+- **D25, 19 Dec 2026. Baltic Drive stays on the old BadBuilding** until Tecton is more polished. (Tom) So the two games' buildings can
+  differ for now, and Baltic Drive keeps the shrunken openings of D22. Nothing to do from here; the mend is in
+  `docs/FOR_TECTON.md` should the old copy ever want it.
 
 ## Open
-
-- **Baltic Drive still has the shrunken openings**: it uses the older `BadBuilding` folder, which nobody has changed. Tom's call.
 
 - **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
   (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's
