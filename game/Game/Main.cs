@@ -24,6 +24,7 @@ namespace Mist;
 /// --needs=folder (hunger, thirst, eating, and the end),
 /// --water=folder (taps, boiling, a riverbank, a well),
 /// --infected=folder (what they notice, how they follow, fighting; with --crowd: what a crowd costs),
+/// --rules=folder (the settings file),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -46,6 +47,7 @@ public partial class Main : Node
     private Rooms _rooms = null!;
     private Stash _stash = null!;
     private string _tests = "user://";
+    private string _news = "";       // what there is to say about the rules
     private PackScreen _pack = null!;
     private Label _prompt = null!;
     private Signs _signs = null!;
@@ -64,11 +66,13 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
         if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
+        // tests run by the normal rules, whatever the player has changed
+        if (_scripted) Rules.Normal(); else _news = Rules.Open(ProjectSettings.GlobalizePath("user://sandbox.json")) ?? "";
         _stash = new Stash(_tests + "stash.json");
         Furniture.Off = _args.ContainsKey("boxes");
         _eye = new Eye(_look);
@@ -133,6 +137,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("needs", out folder)) _ = NeedsTest(folder);
         else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
         else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
+        else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -182,6 +187,18 @@ public partial class Main : Node
     /// <summary>What can be searched from here: whoever lies at your feet, then the furniture.</summary>
     private List<Spot> Reachable() => _you!.Frozen ? new() : [.. _bodies.WithinReach(_you.GlobalPosition), .. _rooms.WithinReach(_you.GlobalPosition, _you.Facing)];
 
+    /// <summary>The rules are not what they were.</summary>
+    private void Changed() { _stash.Refit(); _horde.Recount(); }
+
+    /// <summary>Has sandbox.json been saved? Then the new rules hold from now.</summary>
+    private void Ruled(double delta)
+    {
+        string? news = Rules.Watch(delta);
+        if (news != null) { _news = news; Changed(); }
+        if (news != null || _news != "" && !_scripted) Tell(_news);
+        if (!_scripted) _news = "";
+    }
+
     // ---- eating, and the end --------------------------------------------------------------------------------------------
 
     private void Tell(string what) { if (_pack.Visible) _pack.Say(what); else _signs.Say(what); }
@@ -194,7 +211,7 @@ public partial class Main : Node
         if (_you!.Down || _you.Climbing) return;
         if (_using != null || _swing != null) { Tell("One thing at a time."); return; }
         float length = _you.WithHands(clip, 3);
-        _using = new Job(what, clip, Math.Max(length, atLeast), still, done) { Again = length };
+        _using = new Job(what, clip, Math.Max(length, atLeast) / Rules.Hands, still, done) { Again = length };
         _you.Busy = true;
     }
 
@@ -241,7 +258,7 @@ public partial class Main : Node
         if (_waters.Now is not { } w || _pack.Visible && _using == null && w.Does == Waters.What.Nothing) return;
         if (w.Does == Waters.What.Nothing) { if (w.Why != "") Tell(w.Why); return; }
         bool Same() => _waters.Now is { } n && n.Place == w.Place;
-        if (w.Does == Waters.What.Boil) Start("boil", "StirPot", 8, Same, _stash.Boil);
+        if (w.Does == Waters.What.Boil) Start("boil", "StirPot", Rules.BoilSeconds, Same, _stash.Boil);
         else if (w.Does == Waters.What.Fill) Start("fill", "FillBottle", 0, Same, () => _stash.Fill(w.Tap, w.Clean));
         else Start("drink", "Drink", 0, Same, () => _stash.Drink(w.Tap, w.Clean));
     }
@@ -372,7 +389,7 @@ public partial class Main : Node
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
         _bodies.Update(x, z, _you.Down);
-        if (!_you.Frozen) { _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
+        if (!_you.Frozen) { Ruled(delta); _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
         _horde.Update(delta);
         Prompt();
         _you.Light(_look);

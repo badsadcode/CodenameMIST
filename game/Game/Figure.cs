@@ -14,8 +14,13 @@ public sealed partial class Figure : CharacterBody3D
 {
     /// <summary>The figure's own render layer: the torch in its hand neither lights it nor is blocked by it.</summary>
     private const uint Own = 1u << 18;
-    /// <summary>Metres a second. Aiming: forwards; backwards and sideways are slower.</summary>
-    public const float Walk = 1.8f, Jog = 4.2f, Sprint = 6.4f, Sneak = 1.2f, AimWalk = 1.5f;
+    /// <summary>Metres a second.</summary>
+    public static float Walk => Rules.Walk;
+    public static float Jog => Rules.Jog;
+    public static float Sprint => Rules.Sprint;
+    public static float Sneak => Rules.Sneak;
+    /// <summary>Aiming: forwards; backwards and sideways are slower.</summary>
+    public static float AimWalk => Rules.Walk * 0.83f;
     private readonly Feet _feet;
 
     public Figure() => _feet = new Feet(this);

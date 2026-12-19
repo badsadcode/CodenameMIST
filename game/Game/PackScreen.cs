@@ -17,7 +17,7 @@ public sealed partial class PackScreen : Control
     private const int Cell = 44, Pad = 20, Head = 64, Foot = 40;
     private static readonly Color Paper = new(0.90f, 0.93f, 0.84f), Accent = new(0.85f, 0.95f, 0.48f), Back = new(0.035f, 0.06f, 0.05f, 0.94f), Slot = new(0.10f, 0.14f, 0.12f), Edge = new(0.24f, 0.32f, 0.27f);
     /// <summary>How long the first look into a piece takes (s).</summary>
-    public const float LookTime = 1.1f;
+    public static float LookTime => MathF.Max(0.001f, Rules.LookTime / Rules.Hands);
 
     private readonly Stash _stash;
     private readonly Func<List<Spot>> _near;

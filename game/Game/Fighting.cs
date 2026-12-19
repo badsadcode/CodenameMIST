@@ -9,17 +9,16 @@ namespace Mist;
 /// right in front of you; one that's down gets the boot.</summary>
 public partial class Main
 {
-    /// <param name="Damage">Out of the 60 an infected has.</param>
     /// <param name="Most">How many one swing can hit.</param>
-    public sealed record Arm(string Id, float Damage, float Reach, string Clip, float Speed, int Most = 1);
+    public sealed record Arm(string Id, Rule Damage, float Reach, string Clip, float Speed, int Most = 1);
 
     /// <summary>The best first.</summary>
     private static readonly Arm[] Arms =
     {
-        new("axe", 60, 1.6f, "SwordOverhead", 0.9f, 2), new("hammer", 34, 1.35f, "SwordOverhead", 1.2f), new("kitchen_knife", 28, 1.2f, "FightCross", 0.9f),
-        new("saucepan", 22, 1.35f, "SwordSlash", 1.1f), new("screwdriver", 20, 1.2f, "FightCross", 0.9f), new("scissors", 15, 1.15f, "FightCross", 0.9f),
+        new("axe", Rules.Axe, 1.6f, "SwordOverhead", 0.9f, 2), new("hammer", Rules.Hammer, 1.35f, "SwordOverhead", 1.2f), new("kitchen_knife", Rules.Knife, 1.2f, "FightCross", 0.9f),
+        new("saucepan", Rules.Saucepan, 1.35f, "SwordSlash", 1.1f), new("screwdriver", Rules.Screwdriver, 1.2f, "FightCross", 0.9f), new("scissors", Rules.Scissors, 1.15f, "FightCross", 0.9f),
     };
-    private static readonly Arm Hands = new("", 0, 1.3f, "PunchRightMid", 1, 2), Boot = new("boot", 26, 1.4f, "KickRightLow", 1);
+    private static readonly Arm Hands = new("", Rules.ShoveHurts, 1.3f, "PunchRightMid", 1, 2), Boot = new("boot", Rules.BootHurts, 1.4f, "KickRightLow", 1);
 
     private (Arm With, double Left, double At, bool Done)? _swing;
     private readonly Random _luck = new();
@@ -46,9 +45,9 @@ public partial class Main
         {
             s.Done = true;
             bool hands = s.With == Hands;
-            var hit = _horde.InFront(s.With.Reach).Where(i => (s.With == Boot) == (i.Now == Infected.State.Down)).Take(s.With.Most).ToList();
+            var hit = _horde.InFront(s.With.Reach).Where(i => (s.With == Boot) == (i.Now == Infected.State.Down)).Take(Rules.Several.On ? s.With.Most : 1).ToList();
             foreach (var i in hit)
-                if (i.Take(s.With.Damage, _you!.GlobalPosition, hands ? 4.2f : 2.6f, _luck.NextDouble() < (hands ? 0.4 : 0.2))) _stash.Kill(i.Key);
+                if (i.Take(s.With.Damage, _you!.GlobalPosition, hands ? 4.2f : 2.6f, _luck.NextDouble() < (hands ? Rules.ShoveFalls : Rules.BlowFalls))) _stash.Kill(i.Key);
             if (hit.Count > 0) _horde.Noise(_you!.GlobalPosition, hands ? 5 : 9);
         }
         _swing = s.Left > 0 && !_you!.Down ? s : null;
@@ -60,7 +59,7 @@ public partial class Main
     {
         if (_you!.Down || _you.Climbing) return;
         StopUsing();
-        _stash.You.Hit(7 + _luck.NextSingle() * 5);
+        _stash.You.Hit(Mathf.Lerp(Rules.HitLeast, Rules.HitMost, _luck.NextSingle()));
         _signs.Flash();
         if (_swing == null) _you.WithHands("HitTorsoFront");
     }

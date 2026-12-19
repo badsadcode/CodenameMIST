@@ -106,6 +106,10 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   file for the game and the server. The plan is `docs/SURVIVAL.md`.
 - **D43, 19 Dec 2026. Your old self gets up again** (Tom: "Yes, let them rise"). Not built yet: it belongs with infection, which
   decides who rises and when.
+- **D44, 19 Dec 2026. `sandbox.json`, one file for every rule**, written and explained by the game, read again as soon as it's saved.
+  Plain JSON with `//` lines. Our own `Rules.cs` replaces Baltic Drive's Sandbox, which had two numbers of ours; its items now ask ours.
+  Project Zomboid's installation and the settings of Tom's server were read for ideas only: nothing of them is in the game or the repo.
+- **D45, 19 Dec 2026. No empty settings**: `tools/check.sh` reports any that nothing reads.
 
 ## Open
 

@@ -51,14 +51,15 @@ public sealed partial class Horde : Node3D
     }
 
     /// <summary>How much of your pace those hanging on you leave.</summary>
-    public float Drag => Harmless ? 1 : MathF.Max(0.4f, MathF.Pow(0.75f, _all.Count(i => i.Now == Infected.State.Chase && i.GlobalPosition.DistanceTo(You.GlobalPosition) < 1)));
+    public float Drag => Harmless ? 1 : MathF.Max(0.15f, MathF.Pow(1 - Rules.HoldOn, _all.Count(i => i.Now == Infected.State.Chase && i.GlobalPosition.DistanceTo(You.GlobalPosition) < 1)));
 
     public void Update(double dt)
     {
         Asleep = You.Frozen;
         if (Asleep) return;
         float v = (You.Moved with { Y = 0 }).Length();
-        Loudness = You.Down ? 0 : You.Climbing ? 10 : v > 5 ? 22 : v > 3 ? 13 : v < 0.3f ? 0 : You.Sneaking ? 1.5f : 5;
+        Loudness = You.Down ? 0 : You.Climbing ? 10 : v < 0.2f ? 0 : You.Sneaking ? Rules.HearSneak
+            : v > (Rules.Jog + Rules.Sprint) / 2 ? Rules.HearSprint : v > (Rules.Walk + Rules.Jog) / 2 ? Rules.HearJog : Rules.HearWalk;
         if (!You.Down && (_steps.Count == 0 || _steps[^1].At.DistanceTo(You.GlobalPosition) > 0.6f))
         {
             _steps.Add((You.GlobalPosition, You.Through));
@@ -106,6 +107,9 @@ public sealed partial class Horde : Node3D
         _all.Clear(); _steps.Clear(); _look = 0;
     }
 
+    /// <summary>The rules changed: how many live where is worked out anew. Those already about stay.</summary>
+    public void Recount() => _homes.Clear();
+
     public void Shift(Vector3 by)
     {
         foreach (var i in _all) i.Shift(by);
@@ -129,7 +133,7 @@ public sealed partial class Horde : Node3D
         if (_homes.Count > 400) _homes.Clear();
         var list = new List<(string, double, double)>();
         var dice = new Random((int)Rng.Fnv1a($"infected {cx},{cz}"));
-        int n = (int)(Expected(cx, cz) + dice.NextDouble());
+        int n = (int)(Expected(cx, cz) * Rules.HowMany + dice.NextDouble());
         for (int i = 0; i < n; i++)
             for (int go = 0; go < 6; go++)
             {

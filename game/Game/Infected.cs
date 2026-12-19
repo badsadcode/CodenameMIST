@@ -15,12 +15,12 @@ public sealed partial class Infected : CharacterBody3D
 {
     public enum State { Wander, Search, Chase, Down, Dead }
 
-    public const float FullHealth = 60, ArmsLength = 0.95f;
+    public const float ArmsLength = 0.95f;
     private const float WalkClip = 0.9f;       // the speed the walking clip looks right at (m/s)
 
     public readonly string Key;
     public State Now { get; private set; } = State.Wander;
-    public float Health { get; private set; } = FullHealth;
+    public float Health { get; private set; } = Rules.Toughness;
     public Vector3 Home;
     /// <summary>How fast it comes after you (m/s); your walk is 1.8.</summary>
     public readonly float Pace;
@@ -45,7 +45,7 @@ public sealed partial class Infected : CharacterBody3D
         _seed = Rng.Fnv1a(key);
         _dice = new Random((int)_seed);
         _feet = new Feet(this);
-        Pace = 1.2f + _seed % 100 / 100f * 0.4f;
+        Pace = Mathf.Lerp(Rules.PaceSlowest, Rules.PaceFastest, _seed % 100 / 99f);
         _think = _dice.NextDouble() * 0.2;
     }
 
@@ -178,12 +178,12 @@ public sealed partial class Infected : CharacterBody3D
         if (you.Down) { if (Now is State.Chase or State.Search) Now = State.Wander; return; }
         var to = you.GlobalPosition - GlobalPosition;
         float d = to.Length();
-        float sight = (you.Sneaking ? 8 : 15) * (you.TorchOn ? 1.35f : 1) * (Now == State.Chase ? 1.4f : 1);
+        float sight = (you.Sneaking ? Rules.SightSneaking : Rules.Sight) * (you.TorchOn ? Rules.TorchShows : 1) * (Now == State.Chase ? 1.4f : 1);
         bool ahead = Now == State.Chase || d < (you.Sneaking ? 1.3f : 2.6f) || Facing.Dot((to with { Y = 0 }).Normalized()) > 0.35f;
         if (d < sight && ahead && Sees(GlobalPosition + Vector3.Up * 1.5f, you.GlobalPosition + Vector3.Up * 1.3f, through && you.Through))
         {
-            if (Now != State.Chase) _horde.Noise(GlobalPosition, 9, this, you.GlobalPosition);       // the others look up
-            Now = State.Chase; _lost = 14;
+            if (Now != State.Chase) _horde.Noise(GlobalPosition, Rules.Alerts, this, you.GlobalPosition);       // the others look up
+            Now = State.Chase; _lost = Rules.Remembers;
         }
         else if (d < _horde.Loudness) Hear(you.GlobalPosition);
         if (Now == State.Chase) _goal = _horde.Way(this, through);
@@ -287,7 +287,7 @@ public sealed partial class Infected : CharacterBody3D
             Play("DeathBackward", 1.2f, 0.1f, true);
             return false;
         }
-        _push = away * push; _reel = 0.55; Now = State.Chase; _lost = 14;
+        _push = away * push; _reel = 0.55; Now = State.Chase; _lost = Rules.Remembers;
         Play("HitTorsoFront", 1.2f, 0.08f, true);
         return false;
     }

@@ -25,8 +25,9 @@ public sealed record Gone(string Key, double X, double Y, double Z, float Turn, 
 /// </summary>
 public sealed class Stash
 {
-    public const int PackCols = 8, PackRows = 6;
-    public const float PackHolds = 14f;
+    public static int PackCols => (int)MathF.Round(Rules.PackCols);
+    public static int PackRows => (int)MathF.Round(Rules.PackRows);
+    public static float PackHolds => Rules.PackHolds;
 
     public readonly Inventory Pack = new Inventory(PackHolds).Grid(PackCols, PackRows);
     /// <summary>How you are; kept here so that it's saved together with what you've eaten.</summary>
@@ -85,12 +86,31 @@ public sealed class Stash
         _kinds[s.Key] = s.Furniture;
         if (_opened.TryGetValue(s.Key, out var have)) return have;
         var inv = new Inventory();
-        foreach (var f in LootTables.Roll(s.List, s.Room, s.Key)) inv.Add(f);
+        foreach (var f in Found(s)) inv.Add(f);
         Lay(inv, s.Furniture);
         _opened[s.Key] = inv;
         Touch();
         return inv;
     }
+
+    /// <summary>What a piece holds before anybody opens it: the list's roll, and more or less of each kind as the rules say.</summary>
+    public static List<ItemStack> Found(Spot s)
+    {
+        var all = LootTables.Roll(s.List, s.Room, s.Key);
+        var dice = new Random((int)(BadBuilding.Generation.Rng.Fnv1a("kinds " + s.Key) & 0x7fffffff));
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            double part = dice.NextDouble();       // always drawn, so that one kind's setting doesn't reshuffle the others
+            float times = ItemDb.Get(all[i].Id)?.Category switch { "food" => Rules.LootFood, "drink" => Rules.LootDrink, "medical" => Rules.LootMedical, "tool" => Rules.LootTools, _ => Rules.LootOther };
+            int n = (int)(all[i].Count * times + part);
+            if (times == 1) continue;
+            if (n > 0) all[i] = all[i] with { Count = n }; else all.RemoveAt(i);
+        }
+        return all;
+    }
+
+    /// <summary>The rules changed: the backpack gets its new size. What no longer fits stays until you take it out.</summary>
+    public void Refit() { Pack.MaxWeight = PackHolds; Pack.Grid(PackCols, PackRows); }
 
     private static void Lay(Inventory inv, string furniture)
     {
@@ -132,9 +152,10 @@ public sealed class Stash
 
     // ---- the infected -----------------------------------------------------------------------------------------------------
 
-    private readonly HashSet<string> _killed = new();
-    public bool Killed(string key) => _killed.Contains(key);
-    public void Kill(string key) { if (_killed.Add(key)) Touch(); }
+    /// <summary>Who, and when (the world's clock, seconds).</summary>
+    private readonly Dictionary<string, double> _killed = new();
+    public bool Killed(string key) => _killed.TryGetValue(key, out double when) && (Rules.ReturnHours <= 0 || WorldClock.Seconds - when < Rules.ReturnHours * 3600);
+    public void Kill(string key) { _killed[key] = WorldClock.Seconds; Touch(); }
 
     // ---- water ---------------------------------------------------------------------------------------------------------------
 
@@ -142,8 +163,14 @@ public sealed class Stash
     private readonly Dictionary<string, int> _taps = new();
 
     /// <summary>What a tap held before anybody touched it (half bottles): nothing comes down the pipes any more, only what stayed
-    /// in them. Two in five are dry.</summary>
-    public static int TapHeld(string key) => (BadBuilding.Generation.Rng.Fnv1a("tap " + key) % 20) switch { < 8 => 0, < 11 => 1, < 15 => 2, < 18 => 4, _ => 5 };
+    /// in them.</summary>
+    public static int TapHeld(string key)
+    {
+        float luck = BadBuilding.Generation.Rng.Fnv1a("tap " + key) % 10000 / 10000f, dry = Rules.TapsDry;
+        if (luck < dry) return 0;
+        luck = (luck - dry) / (1 - dry);
+        return Math.Max(Rules.TapsHold > 0 ? 1 : 0, (int)MathF.Round((luck < 0.25f ? 1 : luck < 0.58f ? 2 : luck < 0.83f ? 4 : 5) * Rules.TapsHold));
+    }
     /// <summary>Null: never tried.</summary>
     public int? TapLeft(string key) => _taps.TryGetValue(key, out int n) ? n : null;
 
@@ -158,7 +185,7 @@ public sealed class Stash
 
     public int EmptyBottles => Pack.Count("empty_bottle");
     /// <summary>Is there something to light a cooker with?</summary>
-    public bool HasFire => Pack.CountMatching("tag:fire") > 0;
+    public bool HasFire => !Rules.BoilNeedsFire.On || Pack.CountMatching("tag:fire") > 0;
 
     /// <summary>One thing in the backpack becomes another where it lies (an empty bottle a full one). Says why not.</summary>
     private string? Turn(string from, string into)
@@ -240,7 +267,7 @@ public sealed class Stash
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<string> Killed { get; set; } = new(); public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public Dictionary<string, double> Killed { get; set; } = new(); public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -251,7 +278,7 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Killed = _killed.ToList(), Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Killed = _killed, Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -274,7 +301,12 @@ public sealed class Stash
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
             if (You.Dead) You = new Body();       // the game was left on the last page: their things lie where they fell
-            if (doc.RootElement.TryGetProperty("Killed", out var killed)) foreach (var k in killed.EnumerateArray()) _killed.Add(k.GetString()!);
+            if (doc.RootElement.TryGetProperty("Killed", out var killed)) 
+            {
+                // (the first saves with infected had only the names)
+                if (killed.ValueKind == JsonValueKind.Array) foreach (var k in killed.EnumerateArray()) _killed[k.GetString()!] = WorldClock.Seconds;
+                else foreach (var k in killed.EnumerateObject()) _killed[k.Name] = k.Value.GetDouble();
+            }
             if (doc.RootElement.TryGetProperty("Taps", out var taps)) foreach (var t in taps.EnumerateObject()) _taps[t.Name] = t.Value.GetInt32();
             if (doc.RootElement.TryGetProperty("Gone", out var gone)) Gone.AddRange(gone.Deserialize<List<Gone>>()!);
             Read(doc.RootElement.GetProperty("Pack"), Pack);

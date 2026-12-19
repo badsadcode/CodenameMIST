@@ -48,7 +48,7 @@ def fetch_tecton():
 fetch_tecton()
 
 FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation", "Assets/UI"]
-FILES = ["GameData/regions.json", "GameData/items.json", "GameData/recipes.json", "GameData/sandbox.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
+FILES = ["GameData/regions.json", "GameData/items.json", "GameData/recipes.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
 
 # Our own additions to the copies. Leaves between the camera and the player are thinned to a veil (buildings are left whole:
 # the player turns the camera). And what fades with distance is measured from where the player is, not from our camera,

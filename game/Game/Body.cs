@@ -10,11 +10,12 @@ namespace Mist;
 /// </summary>
 public sealed class Body
 {
-    /// <summary>Minutes from full to empty, standing still. Walking costs a fifth more, sprinting two and a half times as much.</summary>
-    public const float FoodMinutes = 45, WaterMinutes = 30;
+    /// <summary>Minutes from full to empty, standing still.</summary>
+    public static float FoodMinutes => Rules.FoodMinutes;
+    public static float WaterMinutes => Rules.WaterMinutes;
 
     /// <summary>All of them 0..100; 100 is good.</summary>
-    public float Health = 100, Food = 85, Water = 80;
+    public float Health = 100, Food = Rules.StartFood, Water = Rules.StartWater;
     /// <summary>Health still to come from a bandage.</summary>
     public float Healing;
     /// <summary>Seconds this somebody has lasted.</summary>
@@ -27,9 +28,9 @@ public sealed class Body
 
     public bool CanSprint => Water > 15 && Food > 8 && Health > 25;
     /// <summary>How much of your usual pace is left.</summary>
-    public float Strength => (0.65f + 0.35f * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1);
+    public float Strength => (Rules.Weakest + (1 - Rules.Weakest) * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1);
 
-    public static float Effort(float speed) => speed > 5 ? 2.5f : speed > 3 ? 1.7f : speed > 0.4f ? 1.2f : 1;
+    public static float Effort(float speed) => speed < 0.4f ? 1 : speed > (Rules.Jog + Rules.Sprint) / 2 ? Rules.EffortSprint : speed > (Rules.Walk + Rules.Jog) / 2 ? Rules.EffortJog : Rules.EffortWalk;
 
     public void Tick(float dt, float effort)
     {
@@ -37,10 +38,10 @@ public sealed class Body
         Lived += dt;
         Food = MathF.Max(0, Food - dt * effort * 100 / (FoodMinutes * 60));
         Water = MathF.Max(0, Water - dt * effort * 100 / (WaterMinutes * 60));
-        if (Food <= 0) { Health -= dt * 0.25f; _cause = "hunger"; }
-        if (Water <= 0) { Health -= dt * 0.4f; _cause = "thirst"; }
+        if (Food <= 0) { Health -= dt * Rules.StarvingHurts / 60; _cause = "hunger"; }
+        if (Water <= 0) { Health -= dt * Rules.ThirstHurts / 60; _cause = "thirst"; }
         // a looked-after body mends by itself, but not all the way: that takes a bandage
-        if (Food > 50 && Water > 50 && Health < 70) Health = MathF.Min(70, Health + dt * 0.15f);
+        if (Food > 50 && Water > 50 && Health < Rules.MendsUpTo) Health = MathF.Min(Rules.MendsUpTo, Health + dt * Rules.Mends / 60);
         if (Healing > 0 && Health > 0) { float h = MathF.Min(Healing, dt * 4); Healing -= h; Health = MathF.Min(100, Health + h); }
         if (Health <= 0) { Health = 0; Healing = 0; }
     }
@@ -79,8 +80,8 @@ public sealed class Body
     public static (float Food, float Water, float Health) Gives(ItemDef d, int stage)
     {
         float k = Freshness.FoodFactor(stage);
-        if (d.Category == "medical") return (0, 0, d.Heal);
-        return (d.Food * k, d.Drink * k, stage == Freshness.Rotten ? -10 : d.Matches("tag:dirty_water") ? -8 : 0);
+        if (d.Category == "medical") return (0, 0, d.Heal * Rules.BandageHeals);
+        return (d.Food * k, d.Drink * k, stage == Freshness.Rotten ? -Rules.RottenHurts : d.Matches("tag:dirty_water") ? -Rules.DirtyHurts : 0);
     }
 
     /// <summary>It's down. Returns what to say.</summary>
@@ -101,7 +102,7 @@ public sealed class Body
     {
         Water = MathF.Min(100, Water + 22);
         if (clean) return "You drink.";
-        Health = MathF.Max(1, Health - 8);
+        Health = MathF.Max(1, Health - Rules.DirtyHurts);
         return "It tastes of mud. Your stomach turns.";
     }
 

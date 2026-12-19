@@ -12,6 +12,19 @@ namespace BalticDrive
     }
 }
 
+namespace BalticDrive.Core
+{
+    /// <summary>Baltic Drive's items ask its sandbox for two numbers; ours are in Mist.Rules.</summary>
+    public static class Sandbox
+    {
+        public static float Get(string key) => key switch
+        {
+            "loot.abundance" => Mist.Rules.LootAll, "food.spoil" => Mist.Rules.FoodSpoil,
+            _ => throw new System.ArgumentException($"Baltic Drive asks for a setting we don't have: {key}"),
+        };
+    }
+}
+
 namespace BalticDrive.OnFoot
 {
     /// <summary>Baltic Drive's stand-in walk for characters without clips. Ours always have clips.</summary>

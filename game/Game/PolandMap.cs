@@ -49,6 +49,8 @@ public sealed partial class PolandMap : Control
     /// <summary>Where the ones before you lie, of what they died, and whether there's anything left on them.</summary>
     public Func<IEnumerable<(double X, double Z, string What, bool Left)>>? Crosses;
 
+    /// <summary>On screen, with its data read.</summary>
+    public bool Open => Visible && _data != null;
     /// <summary>Metres per screen pixel.</summary>
     public double ScaleNow => _scale;
     public bool AtlasReady => _atlas.Ready && _overview != null;
@@ -137,6 +139,7 @@ public sealed partial class PolandMap : Control
             case Key.Minus or Key.KpSubtract: Zoom(1.35); break;
             case Key.Home: LookAtPoland(); break;
             case Key.Space: { var h = _here(); (_x, _z) = (h.X, h.Z); break; }
+            case Key.T when !k.Echo && !Rules.Teleport.On: _said = "You'll have to walk: travelling is switched off in sandbox.json."; _saidFor = 3; break;
             case Key.T when !k.Echo && _data != null:
                 var (x, z) = Under(_mouse);
                 if (!_data.HasTile((int)Math.Floor(x / MapTile.Size), (int)Math.Floor(z / MapTile.Size))) { _said = "There's no map there. Officially, there's nothing there at all."; _saidFor = 3; break; }
@@ -204,7 +207,7 @@ public sealed partial class PolandMap : Control
         if (_scale < TilesTo && _data != null) Tiles(tx0, tx1, tz0, tz1, font);
         Names(font);
 
-        foreach (var g in Crosses?.Invoke() ?? [])
+        foreach (var g in Rules.Crosses.On ? Crosses?.Invoke() ?? [] : [])
         {
             var p = OnScreen(g.X, g.Z);
             var ink = new Color(Paper, g.Left ? 1 : 0.45f);
