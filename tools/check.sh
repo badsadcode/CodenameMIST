@@ -17,11 +17,11 @@ printf '%s\n' \
   "orthodox --open=$OUT --kinds=orthodox_church --at=53.1330,23.1600" \
   "mosque --open=$OUT --kinds=mosque --at=53.1784,23.8137" \
   "flats0 --rooms=$OUT/f0 --which=0" "flats1 --rooms=$OUT/f1 --which=1" "flats2 --rooms=$OUT/f2 --which=2" "flats3 --rooms=$OUT/f3 --which=3" \
-  "map --atlas=$OUT/map" "search --search=$OUT/search" "pieces --pieces=$OUT/pieces" \
+  "map --atlas=$OUT/map" "search --search=$OUT/search" "needs --needs=$OUT/needs" "pieces --pieces=$OUT/pieces" \
  | xargs -P4 -L1 bash -c 'timeout 500 "$GODOT" --path game --position -4000,-4000 -- "$@" > "$OUT/$0.txt" 2>&1 || echo "$0: exit $?"'
 echo "== buildings"; grep -hE '^\[Open\].*(==|PROBLEM|no answer|built up)' "$OUT"/*.txt | cut -c1-400
 echo "== flats"; for f in 0 1 2 3; do grep -hE 'in by the door|climbed|out again|failed|no flight' "$OUT/flats$f.txt" | cut -c9-120 | tr '\n' '|'; echo; done
 echo "== kerbs, walls, fences, map"; grep -hE '^\[(Kerb|Wall)\]|^\[Fence\].*got over|^\[Map\] travelled' "$OUT"/{kerbs1,kerbs2,fences,map}.txt | sort | uniq -c | cut -c1-220
-echo "== searching, furniture"; grep -hE '^\[Search\] (WRONG|all fine|[0-9])' "$OUT/search.txt"; grep -hE '^\[Pieces\].*sticks out at most ([3-9]|[0-9]{2,}) cm' "$OUT/pieces.txt" | cut -c1-160
+echo "== searching, hunger, furniture"; grep -hE '^\[(Search|Needs)\] (WRONG|all fine|[0-9])' "$OUT"/{search,needs}.txt; grep -hE '^\[Pieces\].*sticks out at most ([3-9]|[0-9]{2,}) cm' "$OUT/pieces.txt" | cut -c1-160
 echo "== errors"; grep -hE 'SHADER ERROR|^ERROR: \[|^USER ERROR|^ERROR: .*(Kerb|Fence|Open|Rooms|Map)' "$OUT"/*.txt | sort | uniq -c | cut -c1-200
 touch "$OUT/done"

@@ -70,8 +70,21 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   name in the world, the same for everybody, and remembered from the first look on, in `user://stash.json`.
 - **D31, 19 Dec 2026. The finds fit the place**: our own lists (`game/Data/loot.json`) for shops (about two shelves in three are bare),
   offices, schools, workshops, garages, stores, lockers, sacristies, washrooms and bookcases, laid over Baltic Drive's.
+- **D32, 19 Dec 2026. Hunger and thirst.** (Tom: "Start hunger and thirst") Baltic Drive's speeds: full to empty in 45 minutes
+  (food) and 30 (water) standing still, a fifth faster walking, two and a half times as fast sprinting. Unlike there, nothing is
+  eaten by itself: E over a thing in the backpack, three seconds, at walking pace. Measured: somebody new is thirsty after 8 minutes
+  of walking and dead after 24; an average flat round the start holds food for 21 minutes of walking and drink for 7.
+- **D33, 19 Dec 2026. The screen says nothing while you're fine**: signs at the right edge only when something is wrong, as in
+  Project Zomboid; exact bars under the backpack. Thirst takes the sprint away, weakness slows every pace.
+- **D34, 19 Dec 2026. Dying: somebody else starts with nothing in the same world**, at the starting place; what was opened stays
+  as it was left. A first version for Tom to judge: the backpack is lost with its owner.
+- **D35, 19 Dec 2026. The body is saved in the stash's file** (`Body.cs`, kept by `Stash.cs`), so that a tin is never both eaten and
+  still in the backpack.
 
 ## Open
+
+- **Dying**: should your old self lie where they fell, backpack and all, to be found by the next one?
+- **Not there yet:** cooking (dry rice is refused until then), water from taps or rivers for the empty bottles, tin openers.
 
 - **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could
   fill searched wardrobes again. Fine for now; needs an answer before anybody has a save they care about.

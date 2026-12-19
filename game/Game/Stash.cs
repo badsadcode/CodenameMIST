@@ -25,9 +25,11 @@ public sealed class Stash
     public const float PackHolds = 14f;
 
     public readonly Inventory Pack = new Inventory(PackHolds).Grid(PackCols, PackRows);
+    /// <summary>How you are; kept here so that it's saved together with what you've eaten.</summary>
+    public Body You { get; private set; } = new();
     private readonly Dictionary<string, Inventory> _opened = new();
     private readonly string _path;
-    private double _unsaved = -1;
+    private double _unsaved = -1, _sinceSave;
 
     public int Opened => _opened.Count;
 
@@ -123,6 +125,27 @@ public sealed class Stash
         return n;
     }
 
+    /// <summary>Eats, drinks or uses one of a pile: it's gone from there and in you, in one go. What it leaves (a bottle) goes back
+    /// to the same place if there's room. Returns what to say; null when the thing isn't there any more.</summary>
+    public string? Use(Inventory from, ItemStack what)
+    {
+        if (ItemDb.Get(what.Id) is not { } d || You.Refuse(d) != null) return null;
+        int stage = Freshness.Stage(what);
+        if (from.TakeOne(what.Id, stage) is not { } one) return null;
+        string said = You.Take(d, stage);
+        if (d.Leaves != null && from.Add(d.Leaves, 1, one.Made, squeeze: false) == 0) said += $" No room for the {ItemDb.Get(d.Leaves)?.Name ?? "rest"}: you leave it.";
+        Touch();
+        return said;
+    }
+
+    /// <summary>Somebody else, with nothing. What was opened stays as it was left.</summary>
+    public void SomebodyElse()
+    {
+        Pack.Stacks.Clear();
+        You = new Body();
+        Save();
+    }
+
     // ---- remembering -----------------------------------------------------------------------------------------------------
 
     private void Touch() { if (_unsaved < 0) _unsaved = 2; }
@@ -131,10 +154,11 @@ public sealed class Stash
     public void Tick(double dt)
     {
         WorldClock.Tick(dt);
+        if ((_sinceSave += dt) > 60) Touch();       // you get hungrier without touching anything
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public List<object[]> Pack { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<object[]> Pack { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -142,10 +166,10 @@ public sealed class Stash
 
     public void Save()
     {
-        _unsaved = -1;
+        _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { Pack = Write(Pack), Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -165,6 +189,8 @@ public sealed class Stash
                 foreach (var t in list.EnumerateArray())
                     into.Restore(new ItemStack(t[0].GetString()!, t[1].GetInt32(), t[2].GetDouble(), t[3].GetInt32(), t[4].GetInt32(), t[5].GetInt32() != 0));
             }
+            if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
+                You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
             Read(doc.RootElement.GetProperty("Pack"), Pack);
             foreach (var o in doc.RootElement.GetProperty("Opened").EnumerateObject())
             {

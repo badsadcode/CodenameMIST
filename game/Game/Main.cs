@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using BalticDrive.Core;
+using BalticDrive.Items;
 using BalticDrive.Map;
 using BalticDrive.Trees;
 using BalticDrive.World;
@@ -20,6 +21,7 @@ namespace Mist;
 /// --lines=folder (the same places with each kind of outline, and what each costs),
 /// --bright (with any of these: light and close, to see how things stand),
 /// --search=folder (rummages with the real keys and mouse, and counts what is found where),
+/// --needs=folder (hunger, thirst, eating, and the end),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -44,6 +46,9 @@ public partial class Main : Node
     private string _tests = "user://";
     private PackScreen _pack = null!;
     private Label _prompt = null!;
+    private Signs _signs = null!;
+    private (Inventory From, ItemStack What, double Left, double Whole)? _using;       // what you're eating
+    private (double X, double Z) _start;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
@@ -54,7 +59,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -79,6 +84,7 @@ public partial class Main : Node
         var asked = BalticDrive.Core.Projection.ToWorld(lat, lon);
         var (x, z) = Open(asked.X, asked.Z);
         WorldOrigin.Reset(x, z);
+        _start = (x, z);
 
         _terrain = new TerrainStreamer { Name = "Terrain", Levels = 4 };
         _content = new MapContentStreamer { Name = "Content", Radius = 220, CollisionRadius = 160, FarOn = false };
@@ -100,8 +106,10 @@ public partial class Main : Node
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
         WorldOrigin.Shifted += OnShift;
         _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
+        _signs = new Signs(() => _stash.You);
+        _words.AddChild(_signs);
         _words.AddChild(_map);
-        _pack = new PackScreen(_stash, () => _you.Frozen ? new() : _rooms.WithinReach(_you.GlobalPosition, _you.Facing));
+        _pack = new PackScreen(_stash, () => _you.Frozen ? new() : _rooms.WithinReach(_you.GlobalPosition, _you.Facing), Use);
         _words.AddChild(_pack);
         _words.MoveChild(_map, -1);
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
@@ -111,6 +119,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("open", out folder)) _ = OpenTest(folder);
         else if (_args.TryGetValue("lines", out folder)) _ = LinesTest(folder);
         else if (_args.TryGetValue("search", out folder)) _ = SearchTest(folder);
+        else if (_args.TryGetValue("needs", out folder)) _ = NeedsTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -120,6 +129,7 @@ public partial class Main : Node
     {
         (x, z) = Open(x, z);
         WorldOrigin.Reset(x, z);
+        StopUsing();
         _you!.Frozen = true; _you.Velocity = Vector3.Zero;
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
@@ -156,10 +166,63 @@ public partial class Main : Node
         return (x, z);
     }
 
+    // ---- eating, and the end --------------------------------------------------------------------------------------------
+
+    private void Tell(string what) { if (_pack.Visible) _pack.Say(what); else _signs.Say(what); }
+
+    /// <summary>Starts on something: it takes a moment, and only at the end of it is the thing gone.</summary>
+    private void Use(Inventory from, ItemStack what)
+    {
+        if (_you!.Down || _you.Climbing || ItemDb.Get(what.Id) is not { } d || Body.Verb(d) is not { } verb) return;
+        if (_using != null) { Tell("One thing at a time."); return; }
+        if (_stash.You.Refuse(d) is { } no) { Tell(no); return; }
+        float length = _you.WithHands(verb switch { "eat" => "Eat", "drink" => "Drink", _ => "BandageArm" });
+        _using = (from, what, length > 0 ? length : 3, length > 0 ? length : 3);
+        _you.Busy = true;
+    }
+
+    private void StopUsing()
+    {
+        if (_using == null) return;
+        _using = null; _you!.Busy = false; _you.HandsDown();
+    }
+
+    private void Needs(double delta)
+    {
+        var b = _stash.You;
+        if (!_scripted || _args.ContainsKey("needs")) b.Tick((float)delta, _you!.Down ? 1 : Body.Effort((_you.Moved with { Y = 0 }).Length()));
+        _you!.Strength = b.Strength; _you.CanSprint = b.CanSprint;
+        if (_using is { } u)
+        {
+            if (_you.Climbing || !_pack.Reaches(u.From)) { StopUsing(); Tell("You stop."); }
+            else if ((u.Left -= delta) > 0) _using = u;
+            else { StopUsing(); if (_stash.Use(u.From, u.What) is { } said) Tell(said); }
+        }
+        _signs.Doing = _using is { } n ? (n.What.Id, (float)(1 - n.Left / n.Whole), _eye.OnScreen(_you.Seen + Vector3.Up * 2.1f)) : null;
+        if (b.Dead && !_you.Down)
+        {
+            StopUsing(); _pack.Hide(); if (_map.Visible) _map.Toggle();
+            _you.Fall();
+            var (x, _, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
+            string where = _world.WhereAmI(x, z);
+            _signs.Over = where == "" ? "Somewhere in Poland" : char.ToUpperInvariant(where[0]) + where[1..];
+            _stash.Save();
+        }
+    }
+
+    private void SomebodyElse()
+    {
+        _stash.SomebodyElse();
+        _signs.Over = null;
+        _you!.Rise();
+        Travel(_start.X, _start.Z);
+        _wait.Text = "Somebody else...";
+    }
+
     /// <summary>Over the piece of furniture R would search.</summary>
     private void Prompt()
     {
-        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Climbing ? null : _rooms.WithinReach(_you.GlobalPosition, _you.Facing).FirstOrDefault();
+        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing ? null : _rooms.WithinReach(_you.GlobalPosition, _you.Facing).FirstOrDefault();
         _prompt.Visible = at != null;
         if (at == null) return;
         string state = !_stash.Searched(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
@@ -209,6 +272,11 @@ public partial class Main : Node
             if (b.ButtonIndex == MouseButton.WheelDown) _look.Zoom = Math.Min(46, _look.Zoom + 2);
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (_you.Down && k.PhysicalKeycode is not (Key.Escape or Key.Tab or Key.F11))
+        {
+            if (k.PhysicalKeycode is Key.Enter or Key.KpEnter) SomebodyElse();
+            return;
+        }
         switch (k.PhysicalKeycode)
         {
             case Key.M: _pack.Hide(); _map.Toggle(); break;
@@ -237,7 +305,7 @@ public partial class Main : Node
         {
             bool reading = _map.Visible;       // the hands are on the map
             float Held(Key k) => !reading && Input.IsPhysicalKeyPressed(k) ? 1 : 0;
-            if (_eye.Free) _eye.Turn(Held(Key.Q) - Held(Key.E), dt);
+            if (_eye.Free) _eye.Turn(Held(Key.Q) - (_pack.WantsE ? 0 : Held(Key.E)), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
             _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
             _you.Aiming = !reading && !_pack.Visible && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
@@ -261,7 +329,7 @@ public partial class Main : Node
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
-        if (!_you.Frozen) _stash.Tick(delta);
+        if (!_you.Frozen) { _stash.Tick(delta); Needs(delta); }
         Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);

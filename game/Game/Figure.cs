@@ -46,6 +46,13 @@ public sealed partial class Figure : CharacterBody3D
     public bool TorchOn = true, Frozen = true;
     /// <summary>What the player is holding down.</summary>
     public bool Aiming, Jogging, Sprinting, Sneaking;
+    /// <summary>How much of the usual pace is left (1: all), and whether there's breath for a sprint.</summary>
+    public float Strength = 1;
+    public bool CanSprint = true;
+    /// <summary>Hands full (eating): walking pace only.</summary>
+    public bool Busy;
+    /// <summary>Lying where you fell.</summary>
+    public bool Down { get; private set; }
     /// <summary>Where to go (along the ground, up to length 1), and the point to aim at.</summary>
     public Vector3 Go, LookAtPoint;
 
@@ -85,6 +92,7 @@ public sealed partial class Figure : CharacterBody3D
         AddChild(_smooth);
         _smooth.AddChild(_model);
         (_skeleton, _tree) = PlayerLook.Default().Build(_model);
+        FreeArms();
         foreach (var m in _model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = Own;
         Torch.Position = new Vector3(0.22f, 1.35f, -0.36f);
         Torch.RotationDegrees = new Vector3(-12, 0, 0);
@@ -108,8 +116,8 @@ public sealed partial class Figure : CharacterBody3D
     /// <summary>How fast the figure wants to go towards <paramref name="way"/> (length 1) as it stands now.</summary>
     private float Pace(Vector3 way)
     {
-        if (Aiming) return (Sneaking ? Sneak : AimWalk) * Mathf.Lerp(0.75f, 1f, Mathf.Clamp(way.Dot(Facing), 0, 1));
-        return Sneaking ? Sneak : Sprinting ? Sprint : Jogging ? Jog : Walk;
+        if (Aiming) return Strength * (Sneaking ? Sneak : AimWalk) * Mathf.Lerp(0.75f, 1f, Mathf.Clamp(way.Dot(Facing), 0, 1));
+        return Strength * (Sneaking ? Sneak : Busy ? Walk : Sprinting && CanSprint ? Sprint : Jogging || Sprinting ? Jog : Walk);
     }
 
     /// <summary>Moves, sliding along walls with only the part of the speed that runs along them. (Godot's MoveAndSlide gives the
@@ -142,7 +150,7 @@ public sealed partial class Figure : CharacterBody3D
     /// run (<paramref name="running"/>) only low things count, and only just before they are reached.</summary>
     public bool TryClimb(Vector3 way, bool running = false)
     {
-        if (Frozen || Climbing || !_standing || Through) return false;
+        if (Frozen || Down || Climbing || !_standing || Through) return false;
         var space = GetWorld3D().DirectSpaceState;
         var at = GlobalPosition;
         way = (way with { Y = 0 }).Normalized();
@@ -188,6 +196,46 @@ public sealed partial class Figure : CharacterBody3D
             return true;
         }
         return false;
+    }
+
+    // ---- hands, and the end -------------------------------------------------------------------------------------------
+
+    private float _fallen;
+
+    /// <summary>Plays a clip with the upper body while the legs go on walking. Returns its length (s), 0 if there's none.</summary>
+    public float WithHands(string clip) => _tree == null ? 0 : CharacterRig.Act(_tree, clip, true);
+
+    public void HandsDown() => _tree?.Set("parameters/hit/request", (int)AnimationNodeOneShot.OneShotRequest.FadeOut);
+
+    /// <summary>Baltic Drive's upper-body clip moves only the spine and the head (its arms hold a gun); ours brings food to the
+    /// mouth, so everything above the hips joins in.</summary>
+    private void FreeArms()
+    {
+        if (_tree?.TreeRoot is not AnimationNodeBlendTree root || _skeleton == null || root.GetNode("hit") is not AnimationNodeOneShot hit) return;
+        string? path = hit.Get("filters").AsGodotArray().Select(f => f.ToString()).FirstOrDefault(f => f.Contains(':'));
+        int spine = _skeleton.FindBone("Spine");
+        if (path == null || spine < 0) return;
+        path = path[..path.IndexOf(':')];
+        for (int b = 0; b < _skeleton.GetBoneCount(); b++)
+            for (int up = b; up >= 0; up = _skeleton.GetBoneParent(up))
+                if (up == spine) { hit.SetFilterPath($"{path}:{_skeleton.GetBoneName(b)}", true); break; }
+        hit.FadeInTime = 0.25f;
+    }
+
+    public void Fall()
+    {
+        if (Down) return;
+        Down = true; _over = Over.Nothing; Velocity = _moved = Vector3.Zero;
+        float length = _tree != null ? CharacterRig.Act(_tree, "DeathCrumple", false) : 0;
+        _fallen = length > 0 ? length - 0.35f : 0;
+    }
+
+    public void Rise()
+    {
+        Down = false; _fallen = 0;
+        if (_tree == null) return;
+        _tree.Active = true;
+        _tree.Set("parameters/act/request", (int)AnimationNodeOneShot.OneShotRequest.Abort);
     }
 
     private void ClimbOn(float dt)
@@ -249,6 +297,12 @@ public sealed partial class Figure : CharacterBody3D
     {
         if (Frozen) return;
         float dt = (float)delta;
+        if (Down)
+        {
+            // the clip would end on its feet again: hold it once the body lies still
+            if (_tree != null && _fallen > 0 && (_fallen -= dt) <= 0) _tree.Active = false;
+            return;
+        }
         if (Climbing) { ClimbOn(dt); return; }
         var go = new Vector3(Go.X, 0, Go.Z).LimitLength(1);
         var flat = new Vector3(Velocity.X, 0, Velocity.Z);
@@ -258,7 +312,7 @@ public sealed partial class Figure : CharacterBody3D
         Velocity = Slide(flat, dt);
         Stand(dt);
         _moved = (GlobalPosition - was) / dt;
-        if ((Jogging || Sprinting) && !Sneaking && !Aiming && go.LengthSquared() > 0.5f) TryClimb(go.Normalized(), true);
+        if ((Jogging || Sprinting) && !Busy && !Sneaking && !Aiming && go.LengthSquared() > 0.5f) TryClimb(go.Normalized(), true);
 
         // look at the mouse when aiming, else where you're heading; standing still you keep looking where you looked
         var to = Aiming ? LookAtPoint - GlobalPosition : go;

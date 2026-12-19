@@ -9,12 +9,12 @@ namespace Mist;
 
 /// <summary>
 /// The backpack (I) beside what you're searching (R). Drag things to a square, R turns the one in your hand, a double click or a
-/// right click sends it across (right: one of a pile). You can walk with it open; what's out of reach goes from the screen. It only
+/// right click sends it across (right: one of a pile), E eats, drinks or uses it. Below your things: how you are. You can walk with it open; what's out of reach goes from the screen. It only
 /// asks the <see cref="Stash"/> to move things.
 /// </summary>
 public sealed partial class PackScreen : Control
 {
-    private const int Cell = 44, Pad = 20, Head = 64;
+    private const int Cell = 44, Pad = 20, Head = 64, Foot = 40;
     private static readonly Color Paper = new(0.90f, 0.93f, 0.84f), Accent = new(0.85f, 0.95f, 0.48f), Back = new(0.035f, 0.06f, 0.05f, 0.94f), Slot = new(0.10f, 0.14f, 0.12f), Edge = new(0.24f, 0.32f, 0.27f);
     /// <summary>How long the first look into a piece takes (s).</summary>
     public const float LookTime = 1.1f;
@@ -24,13 +24,14 @@ public sealed partial class PackScreen : Control
     private List<Spot> _spots = new();
     private string? _at;                       // the piece shown on the right
     private float _looking;                    // still rummaging: seconds left
+    private readonly Action<Inventory, ItemStack> _use;
     private Vector2 _mouse, _pressed;
     private bool _down;
     private (Inventory From, int Index, int Count, bool Turned, ItemStack Stack)? _hand;
     private string _said = "";
     private double _saidFor;
 
-    public PackScreen(Stash stash, Func<List<Spot>> near) { _stash = stash; _near = near; Name = "Pack"; }
+    public PackScreen(Stash stash, Func<List<Spot>> near, Action<Inventory, ItemStack> use) { _stash = stash; _near = near; _use = use; Name = "Pack"; }
 
     public override void _Ready()
     {
@@ -63,7 +64,14 @@ public sealed partial class PackScreen : Control
         QueueRedraw();
     }
 
-    private void Say(string what) { _said = what; _saidFor = 2.5; }
+    /// <summary>The thing under the mouse that can be eaten, drunk or used.</summary>
+    private (Inventory Inv, ItemStack What, ItemDef Def)? Edible => Visible && _hand == null && PileAt(_mouse) is { } p && ItemDb.Get(p.Inv.Stacks[p.Index].Id) is { } d && Body.Verb(d) != null ? (p.Inv, p.Inv.Stacks[p.Index], d) : null;
+    /// <summary>E is for eating now, not for turning the view.</summary>
+    public bool WantsE => Edible != null;
+    /// <summary>Is this place still in front of you?</summary>
+    public bool Reaches(Inventory i) => i == _stash.Pack || _near().Any(s => _stash.Searched(s) && _stash.Open(s) == i);
+
+    public void Say(string what) { _said = what; _saidFor = 2.5; }
 
     public override void _Process(double delta)
     {
@@ -87,7 +95,7 @@ public sealed partial class PackScreen : Control
     {
         get
         {
-            var s = SizeOf(Stash.PackCols, Math.Max(Stash.PackRows, _stash.Pack.Deep));
+            var s = SizeOf(Stash.PackCols, Math.Max(Stash.PackRows, _stash.Pack.Deep)) + new Vector2(0, Foot);
             return new Rect2(new Vector2(Size.X / 2 - s.X - 10, MathF.Max(20, Size.Y * 0.42f - s.Y / 2)), s);
         }
     }
@@ -197,6 +205,7 @@ public sealed partial class PackScreen : Control
         switch (k.PhysicalKeycode)
         {
             case Key.R when _hand is { } h: _hand = h with { Turned = !h.Turned }; break;
+            case Key.E when Edible is { } e2: _use(e2.Inv, e2.What); break;
             case Key.R or Key.I or Key.Escape: Hide(); break;
             case Key.Space when There is { IsEmpty: false } t: TakeAll(t); break;
             default: return;
@@ -211,6 +220,7 @@ public sealed partial class PackScreen : Control
         var font = ThemeDB.FallbackFont;
         Panel(PackBox, "Your backpack", $"{_stash.Pack.Weight:0.0} of {Stash.PackHolds:0} kg", font);
         DrawGrid(_stash.Pack, Corner(PackBox), font);
+        Bars();
         for (int i = 0; i < _spots.Count && _spots.Count > 1; i++)
         {
             var r = Tab(i); var s = _spots[i];
@@ -258,10 +268,31 @@ public sealed partial class PackScreen : Control
             Pile(h.Stack with { Turned = h.Turned, Count = h.Count }, new Rect2(_mouse - size / 2, size), 0.9f, font);
         }
         string? what = _hand is { } held ? Tell(held.Stack with { Count = held.Count }) : PileAt(_mouse) is { } p ? Tell(p.Inv.Stacks[p.Index]) : null;
-        string line = _saidFor > 0 ? _said : what ?? (At != null ? "Drag, or double-click to send it across.  Right click: just one.  R in hand: turn.  Space: take all." : "Stand by some furniture and press R to search it.");
+        string line = _saidFor > 0 ? _said : what ?? (At != null ? "Drag, or double-click to send it across.  Right click: just one.  R in hand: turn.  E: eat or use.  Space: take all." : "Stand by some furniture and press R to search it.");
         float bottom = MathF.Max(PackBox.End.Y, At != null ? ThereBox.End.Y : 0) + 30;
         DrawStringOutline(font, new Vector2(0, bottom), line, HorizontalAlignment.Center, Size.X, 16, 6, Colors.Black);
         DrawString(font, new Vector2(0, bottom), line, HorizontalAlignment.Center, Size.X, 16, _saidFor > 0 || what != null ? Accent : Paper);
+    }
+
+    /// <summary>Health, water and food under your things; what the thing under the mouse would add is drawn in paler.</summary>
+    private void Bars()
+    {
+        var b = _stash.You;
+        var gives = Edible is { } e ? Body.Gives(e.Def, Freshness.Stage(e.What)) : default;
+        float w = (PackBox.Size.X - Pad * 2 - 24) / 3, y = PackBox.End.Y - Foot - 4;
+        int i = 0;
+        foreach (var (icon, have, more, level) in new[] { ("health", b.Health, gives.Health, Body.Hurt(b.Health).Level), ("water", b.Water, gives.Water, Body.Thirsty(b.Water).Level), ("food", b.Food, gives.Food, Body.Hungry(b.Food).Level) })
+        {
+            var at = new Vector2(PackBox.Position.X + Pad + i++ * (w + 12), y);
+            var c = level >= 3 ? new Color(0.96f, 0.36f, 0.24f) : level == 2 ? new Color(0.97f, 0.80f, 0.38f) : Paper;
+            DrawTextureRect(Signs.Icon(icon), new Rect2(at, new Vector2(22, 22)), false, c);
+            var bar = new Rect2(at + new Vector2(28, 7), new Vector2(w - 28, 9));
+            Rect2 Part(float from, float to) => new(bar.Position + new Vector2(bar.Size.X * Math.Clamp(from, 0, 100) / 100, 0), new Vector2(bar.Size.X * (Math.Clamp(to, 0, 100) - Math.Clamp(from, 0, 100)) / 100, bar.Size.Y));
+            DrawRect(bar, Slot);
+            DrawRect(Part(0, have), c);
+            if (more > 0) DrawRect(Part(have, have + more), new Color(Accent, 0.55f));
+            if (more < 0) DrawRect(Part(have + more, have), new Color(0.96f, 0.30f, 0.22f));
+        }
     }
 
     private static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
@@ -317,6 +348,6 @@ public sealed partial class PackScreen : Control
     {
         if (ItemDb.Get(s.Id) is not { } d) return s.Id;
         string off = Freshness.Word(Freshness.Stage(s));
-        return $"{Cap(d.Count(s.Count))}{(off == "" ? "" : ", " + off)}   {d.Weight * s.Count:0.##} kg";
+        return $"{Cap(d.Count(s.Count))}{(off == "" ? "" : ", " + off)}   {d.Weight * s.Count:0.##} kg{(Body.Verb(d) is { } verb ? $"      E: {verb}" : "")}";
     }
 }

@@ -69,14 +69,6 @@ public partial class Main
                 for (int i = 0; i < 4 && _eye.Ahead.Dot(way) > -0.7f; i++) { _eye.Turn(1, 0); for (int n = 0; n < 90 && !_eye.Turned; n++) await Tick(1); }
                 _eye.Jump(); await Tick(30);
             }
-            void Key_(Key k) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down }); }
-            async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-            async Task Mouse(Vector2 at, MouseButton button = MouseButton.None, bool down = false, bool twice = false)
-            {
-                InputEventMouse e = button == MouseButton.None ? new InputEventMouseMotion() : new InputEventMouseButton { ButtonIndex = button, Pressed = down, DoubleClick = twice };
-                e.Position = at; e.GlobalPosition = at;
-                GetViewport().PushInput(e, true); await Frames(2);
-            }
 
             // the fullest kitchen in the house
             var pieces = b0.Searchable.Select(x => (x.Piece, Spot: Rooms.SpotOf(b0, x.Piece, x.Loot))).ToList();
@@ -138,5 +130,14 @@ public partial class Main
         catch (Exception e) { GD.PushError("[Search] " + e); }
         GetTree().Quit();
     }
+    private void Key_(Key k) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down }); }
+    private async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    private async Task Mouse(Vector2 at, MouseButton button = MouseButton.None, bool down = false, bool twice = false)
+    {
+        InputEventMouse e = button == MouseButton.None ? new InputEventMouseMotion() : new InputEventMouseButton { ButtonIndex = button, Pressed = down, DoubleClick = twice };
+        e.Position = at; e.GlobalPosition = at;
+        GetViewport().PushInput(e, true); await Frames(2);
+    }
+
     private static readonly Vector2 _mouseAt = new(5, 5);
 }
