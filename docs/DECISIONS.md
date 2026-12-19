@@ -61,8 +61,20 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D27, 19 Dec 2026. No television sets**: the pack's don't look right. (Tom) Living rooms get the low cabinet without one.
 - **D28, 19 Dec 2026. Shop shelves are bare** with the new models, where Tecton drew goods. It suits the story; searching will decide
   what is left on them.
+- **D29, 19 Dec 2026. Searching and the backpack.** (Tom: "Start searching") R searches the furniture within reach, I opens the
+  backpack: 8 x 6 squares and 14 kg. The first look into a piece takes 1.1 s; you can walk with the screen open. Items, pictures,
+  squares and the rolling of finds are Baltic Drive's (read-only, like the rest); the screen and the rules of who may move what are
+  ours. The numbers are first guesses.
+- **D30, 19 Dec 2026. One place owns what lies where** (`Stash.cs`). The screen asks it to move things and never changes a list itself,
+  so that with more players it can live on one machine and nobody takes the same tin twice. What a piece holds is rolled from its
+  name in the world, the same for everybody, and remembered from the first look on, in `user://stash.json`.
+- **D31, 19 Dec 2026. The finds fit the place**: our own lists (`game/Data/loot.json`) for shops (about two shelves in three are bare),
+  offices, schools, workshops, garages, stores, lockers, sacristies, washrooms and bookcases, laid over Baltic Drive's.
 
 ## Open
+
+- **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could
+  fill searched wardrobes again. Fine for now; needs an answer before anybody has a save they care about.
 
 - **When a building hides you.** Turning the camera (D10) isn't enough in the dense parts of Warsaw. Tom tried it there and wants to
   think; left as it is for now.

@@ -48,6 +48,8 @@ public sealed partial class Rooms : Node3D
         public required Vector2 MaskAt, MaskSize;
         /// <summary>The furniture models, by storey: only the storey you're on is drawn.</summary>
         public readonly List<(int Storey, MultiMeshInstance3D Show)> Pieces = new();
+        /// <summary>The furniture that can be searched, and what sort of thing Tecton says is in it.</summary>
+        public required List<(FurnitureItem Piece, string Loot)> Searchable;
         public float Distance;
         public NVec3 ToBuilding(Vector3 p) => new(p.X - Node.Position.X, p.Y, p.Z - Node.Position.Z);
         public Vector3 ToScene(NVec3 p) => new(p.X + Node.Position.X, p.Y, p.Z + Node.Position.Z);
@@ -62,6 +64,34 @@ public sealed partial class Rooms : Node3D
     private readonly ConcurrentQueue<Ready> _ready = new();
     private readonly Queue<(Inside In, ArrayMesh Mesh, (string Role, Vector3[] V, Vector3[] N, Vector2[] Uv) S)> _uploads = new();
     private readonly Dictionary<string, ShaderMaterial> _materials = new();
+    /// <summary>The furniture you can reach from where you stand and search, the nearest first: in the same room, on the same floor.</summary>
+    public List<Spot> WithinReach(Vector3 at, Vector3 facing, float reach = 1.0f)
+    {
+        var found = new List<(Spot S, float D)>();
+        if (Here is not { } i) return new();
+        var p = i.ToBuilding(at);
+        var (u, v) = i.Model.Frame.Local(new NVec2(p.X, p.Z));
+        foreach (var (f, list) in i.Searchable)
+        {
+            if (MathF.Abs(f.Floor - p.Y) > 0.6f || Room != null && f.Room != Room.Id) continue;
+            float du = MathF.Max(0, MathF.Max(f.Min.X - u, u - f.Max.X)), dv = MathF.Max(0, MathF.Max(f.Min.Y - v, v - f.Max.Y));
+            float d = MathF.Sqrt(du * du + dv * dv);
+            if (d > reach) continue;
+            var spot = SpotOf(i, f, list);
+            var to = (spot.At - at) with { Y = 0 };
+            found.Add((spot, d - (to.Length() > 0.1f ? to.Normalized().Dot(facing) * 0.5f : 0)));       // what you look at comes first
+        }
+        return found.OrderBy(x => x.D).Select(x => x.S).ToList();
+    }
+
+    /// <summary>A piece's name in the world: the building's place and the piece's own id, the same for everybody, every time.</summary>
+    public static Spot SpotOf(Inside i, FurnitureItem f, string tecton)
+    {
+        string? room = i.Model.Rooms.FirstOrDefault(r => r.Id == f.Room)?.Kind;
+        var c = i.ToScene(i.Model.Frame.P((f.Min.X + f.Max.X) / 2, f.Floor + MathF.Min(f.Height, 1.2f), (f.Min.Y + f.Max.Y) / 2));
+        return new Spot(FormattableString.Invariant($"{i.X:F0},{i.Z:F0}/{f.Id}"), f.Kind, Stash.ListFor(f.Kind, tecton, room), room, c);
+    }
+
     private Shader _solid = null!, _glass = null!;
     private ShaderMaterial _facade = null!, _painted = null!;
     private double _scan;
@@ -319,6 +349,12 @@ public sealed partial class Rooms : Node3D
         return new Ready(id, m, x, z, surfaces, walls, pieces, mask, new Vector2(low.X, low.Y), new Vector2(size.X, size.Y), "");
     }
 
+    public static List<(FurnitureItem Piece, string Loot)> SearchableIn(InteriorModel m)
+    {
+        var loot = m.Markers.Where(k => k.Kind.StartsWith("loot_")).ToDictionary(k => k.Id, k => k.Kind[5..]);
+        return m.Furniture.Where(f => loot.ContainsKey(f.Id + ".loot")).Select(f => (f, loot[f.Id + ".loot"])).ToList();
+    }
+
     private void Build(Ready r)
     {
         var m = r.Model!;
@@ -335,7 +371,7 @@ public sealed partial class Rooms : Node3D
         node.AddChild(body);
         var made = new Inside
         {
-            Id = r.Id, Model = m, X = r.X, Z = r.Z, Node = node, Mesh = show, MaskAt = r.MaskAt, MaskSize = r.MaskSize, Distance = 20,
+            Id = r.Id, Model = m, Searchable = SearchableIn(m), X = r.X, Z = r.Z, Node = node, Mesh = show, MaskAt = r.MaskAt, MaskSize = r.MaskSize, Distance = 20,
             Mask = ImageTexture.CreateFromImage(Image.CreateFromData(MaskSide, MaskSide, false, Image.Format.L8, r.Mask)),
         };
         foreach (var ((model, storey), list) in r.Pieces)

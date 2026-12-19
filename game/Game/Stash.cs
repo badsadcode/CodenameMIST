@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using BalticDrive.Core;
+using BalticDrive.Items;
+using Godot;
+
+namespace Mist;
+
+/// <summary>A piece of furniture that can be searched: its name in the world, what kind it is, and which list its finds come from.</summary>
+public sealed record Spot(string Key, string Furniture, string List, string? Room, Vector3 At);
+
+/// <summary>
+/// The one place that knows what lies where: what's in your backpack and in every piece of furniture anybody has opened. What a
+/// piece holds is rolled from its name the first time, so it's the same whoever opens it first; from then on it is remembered.
+/// Nothing else changes these lists: the screen asks (<see cref="Move"/>, <see cref="Send"/>) and is told what happened. With more
+/// players this stays on one machine, and two hands can't take the same tin. Items and squares are Baltic Drive's
+/// (Items/Items.cs: Inventory, LootTables). Saved in user://stash.json.
+/// </summary>
+public sealed class Stash
+{
+    public const int PackCols = 8, PackRows = 6;
+    public const float PackHolds = 14f;
+
+    public readonly Inventory Pack = new Inventory(PackHolds).Grid(PackCols, PackRows);
+    private readonly Dictionary<string, Inventory> _opened = new();
+    private readonly string _path;
+    private double _unsaved = -1;
+
+    public int Opened => _opened.Count;
+
+    public Stash(string file) { _path = ProjectSettings.GlobalizePath(file); Load(); }
+
+    // ---- what is found where -------------------------------------------------------------------------------------------
+
+    /// <summary>The list a piece's finds come from: Tecton says what sort of piece it is; the room says whose.</summary>
+    public static string ListFor(string furniture, string tecton, string? room) => (furniture, room) switch
+    {
+        ("shop_shelf", _) or ("shelves", "shop") or ("display_stand", _) => "shop",
+        ("shop_cooler", _) => "shop_fridge",
+        ("checkout" or "shop_counter", _) => "till",
+        ("pallet_rack", _) => "store",
+        ("workbench", "garage") or ("shelves" or "bookshelf", "garage") => "garage",
+        ("workbench", _) or (_, "workshop") => "workshop",
+        ("locker", _) => "locker",
+        (_, "sacristy") => "sacristy",
+        ("desk", "office" or "meeting") => "office",
+        ("bookshelf", "office" or "meeting" or "corridor") => "papers",
+        ("desk" or "bookshelf", "classroom" or "playroom") => "school",
+        ("basin", "toilet" or "ward") => "washroom",
+        ("bookshelf", "living" or "bedroom" or "hall") => "books",
+        ("shelves", "storage" or "warehouse" or "backroom") => "store",
+        _ => tecton,
+    };
+
+    public static string NameOf(string furniture) => furniture switch
+    {
+        "nightstand" => "the bedside table", "wardrobe" => "the wardrobe", "desk" => "the desk", "bookshelf" => "the bookcase", "tv_unit" => "the low cabinet",
+        "fridge" => "the fridge", "counter" => "the kitchen cupboards", "basin" => "the bathroom cabinet", "shoe_cabinet" => "the hall cabinet", "shelves" => "the shelves",
+        "shop_shelf" => "the shop shelves", "shop_cooler" => "the cold cabinet", "checkout" => "the checkout", "shop_counter" => "the counter", "pallet_rack" => "the racks",
+        "workbench" => "the workbench", "locker" => "the lockers", "display_stand" => "the display", _ => "the " + furniture.Replace('_', ' '),
+    };
+
+    private static (int Cols, int Rows) SizeOf(string furniture) => furniture switch
+    {
+        "nightstand" => (4, 3), "wardrobe" => (8, 7), "desk" => (6, 4), "bookshelf" => (8, 5), "tv_unit" => (8, 3), "fridge" => (6, 6), "counter" => (10, 4), "basin" => (6, 3),
+        "shoe_cabinet" => (6, 4), "shop_shelf" => (10, 6), "pallet_rack" => (10, 8), "checkout" or "shop_counter" => (5, 3), "locker" => (6, 6), _ => (8, 6),
+    };
+
+    public bool Searched(Spot s) => _opened.ContainsKey(s.Key);
+    public bool Empty(Spot s) => _opened.TryGetValue(s.Key, out var i) && i.IsEmpty;
+
+    /// <summary>What lies in a piece of furniture; the first look decides it for good.</summary>
+    public Inventory Open(Spot s)
+    {
+        _kinds[s.Key] = s.Furniture;
+        if (_opened.TryGetValue(s.Key, out var have)) return have;
+        var inv = new Inventory();
+        foreach (var f in LootTables.Roll(s.List, s.Room, s.Key)) inv.Add(f);
+        Lay(inv, s.Furniture);
+        _opened[s.Key] = inv;
+        Touch();
+        return inv;
+    }
+
+    private static void Lay(Inventory inv, string furniture)
+    {
+        var (c, r) = SizeOf(furniture);
+        inv.Grid(c, r, big: true, grow: true);
+    }
+
+    // ---- moving things ---------------------------------------------------------------------------------------------------
+
+    /// <summary>Puts a pile, or some of it, on a certain square. Returns how many went; else <paramref name="why"/>.</summary>
+    public int Move(Inventory from, int index, int count, Inventory to, int x, int y, bool turned, out string why)
+    {
+        int n = from.Put(index, count, to, x, y, turned, out string reason);
+        why = reason switch { "heavy" => "Too heavy: the backpack holds " + PackHolds.ToString("0") + " kg.", "full" => "There's no room there.", "big" => "That doesn't go in a backpack.", _ => "" };
+        if (n > 0) Touch();
+        return n;
+    }
+
+    /// <summary>Sends a pile, or some of it, wherever there is room on the other side.</summary>
+    public int Send(Inventory from, int index, int count, Inventory to, out string why)
+    {
+        why = "";
+        if (index < 0 || index >= from.Stacks.Count) return 0;
+        var s = from.Stacks[index];
+        int n = from.Send(index, count, to);
+        if (n > 0) { Touch(); return n; }
+        var d = ItemDb.Get(s.Id);
+        why = d != null && to.Weight + d.Weight > to.MaxWeight ? $"Too heavy: the backpack holds {PackHolds:0} kg." : "There's no room for that.";
+        return 0;
+    }
+
+    /// <summary>Everything that fits. Returns how many things went.</summary>
+    public int SendAll(Inventory from, Inventory to)
+    {
+        int n = from.MoveAllTo(to).Sum(s => s.Count);
+        if (n > 0) Touch();
+        return n;
+    }
+
+    // ---- remembering -----------------------------------------------------------------------------------------------------
+
+    private void Touch() { if (_unsaved < 0) _unsaved = 2; }
+
+    /// <summary>Time passes: food ages, and changes are written down a moment after they're made.</summary>
+    public void Tick(double dt)
+    {
+        WorldClock.Tick(dt);
+        if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
+    }
+
+    private sealed class File2 { public int Version { get; set; } = 1; public List<object[]> Pack { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
+    private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
+
+    private static List<object[]> Write(Inventory i) => i.Stacks.Select(s => new object[] { s.Id, s.Count, s.Made, s.X, s.Y, s.Turned ? 1 : 0 }).ToList();
+
+    public void Save()
+    {
+        _unsaved = -1;
+        try
+        {
+            var f = new File2 { Pack = Write(Pack), Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
+            File.WriteAllText(fresh, JsonSerializer.Serialize(f));
+            File.Move(fresh, _path, true);
+            WorldClock.Save();
+        }
+        catch (Exception e) { Log.Error("Stash", e.Message); }
+    }
+
+    private void Load()
+    {
+        if (!File.Exists(_path)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(_path));
+            void Read(JsonElement list, Inventory into)
+            {
+                foreach (var t in list.EnumerateArray())
+                    into.Restore(new ItemStack(t[0].GetString()!, t[1].GetInt32(), t[2].GetDouble(), t[3].GetInt32(), t[4].GetInt32(), t[5].GetInt32() != 0));
+            }
+            Read(doc.RootElement.GetProperty("Pack"), Pack);
+            foreach (var o in doc.RootElement.GetProperty("Opened").EnumerateObject())
+            {
+                var inv = new Inventory();
+                Read(o.Value.GetProperty("Things"), inv);
+                string kind = o.Value.GetProperty("Furniture").GetString() ?? "";
+                Lay(inv, kind);
+                _opened[o.Name] = inv; _kinds[o.Name] = kind;
+            }
+        }
+        catch (Exception e)
+        {
+            // keep the broken file for a look; don't write over it
+            Log.Error("Stash", $"{_path} can't be read ({e.Message}); kept as .broken");
+            try { File.Copy(_path, _path + ".broken", true); } catch (IOException) { }
+        }
+    }
+}

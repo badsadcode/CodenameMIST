@@ -11,5 +11,6 @@ It needs Godot 4.8 .NET, the .NET 10 SDK, Baltic Drive cloned beside this folder
 (set `TECTON` to its folder). Then run `python tools/borrow.py` once, let Godot import `game/`, and start `Play Codename MIST.bat`.
 
 Map data © OpenStreetMap contributors (ODbL). Elevation: GUGiK. Vegetation: Lumen. People: BadCharacters. Furniture: the Furniture Library pack (`game/Props/Furniture`).
-Buildings and interiors: Tecton. Pixel-art edge lines: Leo Peltola's
+Buildings and interiors: Tecton. Items and their
+pictures: Baltic Drive (Tom, with Codex). Pixel-art edge lines: Leo Peltola's
 [Godot 3D pixel art demo](https://github.com/leopeltola/Godot-3d-pixelart-demo) (MIT).

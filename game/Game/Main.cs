@@ -19,6 +19,7 @@ namespace Mist;
 /// --rooms=folder (into the nearest block of flats, up its stairs, and out again),
 /// --lines=folder (the same places with each kind of outline, and what each costs),
 /// --bright (with any of these: light and close, to see how things stand),
+/// --search=folder (rummages with the real keys and mouse, and counts what is found where),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -39,6 +40,10 @@ public partial class Main : Node
     private GrassField _grass = null!;
     private PolandMap _map = null!;
     private Rooms _rooms = null!;
+    private Stash _stash = null!;
+    private string _tests = "user://";
+    private PackScreen _pack = null!;
+    private Label _prompt = null!;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
@@ -49,8 +54,12 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
+        foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
+        // a test keeps its own files, apart from the player's and from other tests running beside it
+        if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
+        _stash = new Stash(_tests + "stash.json");
         Furniture.Off = _args.ContainsKey("boxes");
         _eye = new Eye(_look);
         AddChild(_eye);
@@ -92,12 +101,16 @@ public partial class Main : Node
         WorldOrigin.Shifted += OnShift;
         _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
         _words.AddChild(_map);
+        _pack = new PackScreen(_stash, () => _you.Frozen ? new() : _rooms.WithinReach(_you.GlobalPosition, _you.Facing));
+        _words.AddChild(_pack);
+        _words.MoveChild(_map, -1);
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
         else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
         else if (_args.TryGetValue("rooms", out folder)) _ = RoomsTest(folder);
         else if (_args.TryGetValue("open", out folder)) _ = OpenTest(folder);
         else if (_args.TryGetValue("lines", out folder)) _ = LinesTest(folder);
+        else if (_args.TryGetValue("search", out folder)) _ = SearchTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -116,7 +129,14 @@ public partial class Main : Node
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
 
-    public override void _ExitTree() => WorldOrigin.Shifted -= OnShift;
+    public override void _ExitTree()
+    {
+        if (_scripted || _tests != "user://") foreach (string f in new[] { "stash.json", "clock.json" }) File.Delete(ProjectSettings.GlobalizePath(_tests + f));
+        else _stash.Save();
+        Leave();
+    }
+
+    private void Leave() => WorldOrigin.Shifted -= OnShift;
 
     private void OnShift(double dx, double dz)
     {
@@ -134,6 +154,19 @@ public partial class Main : Node
                 if (!_world.InBuilding(px, pz, 2.5f) && float.IsNaN(_world.Water(px, pz))) return (px, pz);
             }
         return (x, z);
+    }
+
+    /// <summary>Over the piece of furniture R would search.</summary>
+    private void Prompt()
+    {
+        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Climbing ? null : _rooms.WithinReach(_you.GlobalPosition, _you.Facing).FirstOrDefault();
+        _prompt.Visible = at != null;
+        if (at == null) return;
+        string state = !_stash.Searched(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
+        _prompt.Text = $"R  search {Stash.NameOf(at.Furniture)}{state}";
+        _prompt.Modulate = new Color(1, 1, 1, state == "" ? 1 : 0.6f);
+        _prompt.ResetSize();
+        _prompt.Position = _eye.OnScreen(at.At + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
     }
 
     private string Indoors() => _rooms.Here == null ? "" : $" · {(_rooms.Storey == 0 ? "ground floor" : $"floor {_rooms.Storey}")}{(_rooms.Room is { } r ? ", " + r.Kind.Replace('_', ' ') : "")}";
@@ -161,6 +194,8 @@ public partial class Main : Node
         Text("Map data © OpenStreetMap contributors", Control.LayoutPreset.BottomRight, Control.GrowDirection.Begin, Control.GrowDirection.Begin, 13, 0.6f);
         _where = Text("", Control.LayoutPreset.BottomLeft, Control.GrowDirection.End, Control.GrowDirection.Begin, 16, 0.8f);
         _wait = Text("Finding your street...", Control.LayoutPreset.Center, Control.GrowDirection.Both, Control.GrowDirection.Both, 30, 1);
+        _prompt = Text("", Control.LayoutPreset.TopLeft, Control.GrowDirection.End, Control.GrowDirection.End, 17, 1);
+        _prompt.Visible = false;
         _menu = new LookMenu(_look);
         all.AddChild(_menu);
     }
@@ -176,7 +211,9 @@ public partial class Main : Node
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
         switch (k.PhysicalKeycode)
         {
-            case Key.M: _map.Toggle(); break;
+            case Key.M: _pack.Hide(); _map.Toggle(); break;
+            case Key.I: _pack.Show(null); break;
+            case Key.R: { var near = _rooms.WithinReach(_you.GlobalPosition, _you.Facing); _pack.Show(near.FirstOrDefault()); break; }
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
             case Key.F: _you.TorchOn = !_you.TorchOn; break;
@@ -203,7 +240,7 @@ public partial class Main : Node
             if (_eye.Free) _eye.Turn(Held(Key.Q) - Held(Key.E), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
             _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
-            _you.Aiming = !reading && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
+            _you.Aiming = !reading && !_pack.Visible && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
             var spot = GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
             _you.LookAtPoint = _eye.Under(spot, _you.GlobalPosition.Y + 1);
             if (_you.Aiming)
@@ -224,13 +261,15 @@ public partial class Main : Node
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
+        if (!_you.Frozen) _stash.Tick(delta);
+        Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);
         _eye.Follow(_you.Seen, lean, _you.Torch.GlobalPosition, _you.Facing, _you.TorchOn, _night.Glows(), _night.Mist, dt);
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   M map   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   R search   I backpack   M map   1-4 the air   Tab look menu";
         }
     }
 

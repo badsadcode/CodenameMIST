@@ -1,0 +1,49 @@
+{
+  "_about": "What turns up where in places Baltic Drive never searched. tools/borrow.py lays these lists over Baltic Drive's loot.json (GameData/loot.json is the result). Same form: draws = how many tries (min, max), 'empty' = a try that finds nothing, weight = how likely against the others. Which furniture in which room uses which list: Game/Stash.cs.",
+  "containers": {
+    "shop": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 14 }, { "item": "beans", "weight": 2 }, { "item": "sprats", "weight": 2 }, { "item": "crackers", "weight": 2 }, { "item": "rusks", "weight": 1.5 },
+      { "item": "instant_soup", "weight": 2, "count": [1, 3] }, { "item": "rice", "weight": 1 }, { "item": "wafer", "weight": 2, "count": [1, 2] }, { "item": "pickles", "weight": 1 }, { "item": "jam", "weight": 1 },
+      { "item": "toilet_paper", "weight": 1, "count": [1, 2] }, { "item": "soap", "weight": 2, "count": [1, 2] }, { "item": "toothbrush", "weight": 1 }, { "item": "batteries", "weight": 0.6 }, { "item": "candle", "weight": 1, "count": [1, 2] },
+      { "item": "matches", "weight": 1 }, { "item": "tea", "weight": 1 }, { "item": "newspaper", "weight": 2 }, { "item": "empty_bottle", "weight": 2 } ] },
+    "shop_fridge": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 12 }, { "item": "cola", "weight": 2, "count": [1, 2] }, { "item": "mineral_water", "weight": 1.5 }, { "item": "juice", "weight": 1.5 }, { "item": "kabanos", "weight": 1 },
+      { "item": "kielbasa", "weight": 1 }, { "item": "pate", "weight": 1 }, { "item": "sauerkraut", "weight": 1 }, { "item": "empty_bottle", "weight": 2 } ] },
+    "till": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 4 }, { "item": "coins", "weight": 6, "count": [1, 6] }, { "item": "lighter", "weight": 2 }, { "item": "wafer", "weight": 2 }, { "item": "newspaper", "weight": 2 },
+      { "item": "batteries", "weight": 1 }, { "item": "scissors", "weight": 1 }, { "item": "duct_tape", "weight": 0.6 } ] },
+    "office": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 8 }, { "item": "newspaper", "weight": 3 }, { "item": "coffee_mug", "weight": 3 }, { "item": "tea", "weight": 2 }, { "item": "wafer", "weight": 2 }, { "item": "scissors", "weight": 1.5 },
+      { "item": "painkillers", "weight": 1.5 }, { "item": "batteries", "weight": 1.5, "count": [1, 2] }, { "item": "lighter", "weight": 1 }, { "item": "coins", "weight": 2, "count": [1, 3] }, { "item": "duct_tape", "weight": 0.6 },
+      { "item": "instant_soup", "weight": 1 }, { "item": "torch", "weight": 0.3 }, { "item": "vodka", "weight": 0.4 } ] },
+    "papers": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 8 }, { "item": "newspaper", "weight": 5, "count": [1, 2] }, { "item": "book", "weight": 4 }, { "item": "photo_album", "weight": 0.5 }, { "item": "coffee_mug", "weight": 1 }, { "item": "radio", "weight": 0.4 },
+      { "item": "book_pierwsza_pomoc", "weight": 0.3 }, { "item": "book_poradnik_przetrwania", "weight": 0.15 } ] },
+    "books": { "draws": [0, 3], "items": [
+      { "item": "empty", "weight": 6 }, { "item": "book", "weight": 7, "count": [1, 2] }, { "item": "newspaper", "weight": 3 }, { "item": "photo_album", "weight": 2 }, { "item": "candle", "weight": 2 }, { "item": "coffee_mug", "weight": 2 },
+      { "item": "radio", "weight": 0.8 }, { "item": "coins", "weight": 1.5, "count": [1, 2] }, { "item": "vodka", "weight": 0.6 }, { "item": "torch", "weight": 0.5 }, { "item": "book_poradnik_przetrwania", "weight": 0.3 },
+      { "item": "book_kuchnia_podlaska", "weight": 0.5 }, { "item": "book_pierwsza_pomoc", "weight": 0.4 } ] },
+    "school": { "draws": [0, 1], "items": [
+      { "item": "empty", "weight": 9 }, { "item": "wafer", "weight": 2 }, { "item": "scissors", "weight": 1 }, { "item": "newspaper", "weight": 2 }, { "item": "book", "weight": 2 }, { "item": "coins", "weight": 1 },
+      { "item": "juice", "weight": 0.4 }, { "item": "plasters", "weight": 0.6 } ] },
+    "workshop": { "draws": [1, 3], "items": [
+      { "item": "empty", "weight": 4 }, { "item": "screwdriver", "weight": 3 }, { "item": "hammer", "weight": 2 }, { "item": "nails", "weight": 4, "count": [1, 2] }, { "item": "duct_tape", "weight": 3 }, { "item": "rope", "weight": 2 },
+      { "item": "rag", "weight": 4, "count": [1, 4] }, { "item": "torch", "weight": 1 }, { "item": "batteries", "weight": 1.5, "count": [1, 2] }, { "item": "siphon_hose", "weight": 1 }, { "item": "axe", "weight": 0.5 },
+      { "item": "lighter", "weight": 1 }, { "item": "gas_canister", "weight": 0.7 }, { "item": "coffee_mug", "weight": 1 } ] },
+    "garage": { "draws": [1, 3], "items": [
+      { "item": "empty", "weight": 4 }, { "item": "empty_petrol_can", "weight": 2 }, { "item": "petrol_can", "weight": 1 }, { "item": "siphon_hose", "weight": 1.5 }, { "item": "rag", "weight": 4, "count": [1, 3] }, { "item": "rope", "weight": 2 },
+      { "item": "duct_tape", "weight": 2 }, { "item": "nails", "weight": 2 }, { "item": "screwdriver", "weight": 2 }, { "item": "hammer", "weight": 1 }, { "item": "plank", "weight": 1, "count": [1, 2] }, { "item": "empty_bottle", "weight": 2 },
+      { "item": "pickles", "weight": 1 }, { "item": "compote", "weight": 1 }, { "item": "axe", "weight": 0.4 }, { "item": "camping_stove", "weight": 0.4 } ] },
+    "store": { "draws": [0, 3], "items": [
+      { "item": "empty", "weight": 7 }, { "item": "rope", "weight": 2 }, { "item": "duct_tape", "weight": 2, "count": [1, 2] }, { "item": "nails", "weight": 3, "count": [1, 3] }, { "item": "rag", "weight": 2, "count": [1, 4] },
+      { "item": "toilet_paper", "weight": 2, "count": [1, 2] }, { "item": "soap", "weight": 1.5, "count": [1, 3] }, { "item": "candle", "weight": 1.5, "count": [1, 4] }, { "item": "plank", "weight": 1.5, "count": [1, 2] },
+      { "item": "beans", "weight": 1, "count": [1, 2] }, { "item": "water", "weight": 1 }, { "item": "gas_canister", "weight": 0.8 }, { "item": "plastic_barrel", "weight": 0.3 }, { "item": "towel", "weight": 1 } ] },
+    "locker": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 6 }, { "item": "towel", "weight": 3 }, { "item": "soap", "weight": 2 }, { "item": "rag", "weight": 2, "count": [1, 2] }, { "item": "lighter", "weight": 1.5 }, { "item": "newspaper", "weight": 2 },
+      { "item": "wafer", "weight": 1 }, { "item": "water", "weight": 1 }, { "item": "painkillers", "weight": 1 }, { "item": "torch", "weight": 1 }, { "item": "coins", "weight": 2, "count": [1, 2] }, { "item": "vodka", "weight": 0.5 } ] },
+    "sacristy": { "draws": [1, 3], "items": [
+      { "item": "empty", "weight": 4 }, { "item": "candle", "weight": 7, "count": [2, 5] }, { "item": "matches", "weight": 4 }, { "item": "sheet", "weight": 3 }, { "item": "towel", "weight": 1 }, { "item": "book", "weight": 3 }, { "item": "coins", "weight": 2, "count": [1, 5] } ] },
+    "washroom": { "draws": [0, 2], "items": [
+      { "item": "empty", "weight": 7 }, { "item": "soap", "weight": 4 }, { "item": "toilet_paper", "weight": 4, "count": [1, 2] }, { "item": "towel", "weight": 2 }, { "item": "plasters", "weight": 1 }, { "item": "disinfectant", "weight": 0.8 } ] }
+  }
+}

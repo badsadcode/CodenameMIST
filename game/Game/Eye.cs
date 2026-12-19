@@ -63,6 +63,14 @@ public sealed partial class Eye : Node
         return p - b.Z * ((p.Y - y) / b.Z.Y);
     }
 
+    /// <summary>Where a point in the world is on the screen (0..1 across and down).</summary>
+    public Vector2 OnScreen(Vector3 p)
+    {
+        var win = GetWindow().Size;
+        var d = p - _focus;
+        return new Vector2(0.5f + d.Dot(Camera.Basis.X) / (_zoom * win.X / win.Y), 0.5f - d.Dot(Camera.Basis.Y) / _zoom);
+    }
+
     /// <summary>The building the player is in: no mist in there.</summary>
     public void Indoors(Texture2D? mask, Vector4 frame)
     {

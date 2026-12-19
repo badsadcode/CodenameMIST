@@ -8,6 +8,7 @@ project, so that has to be copied. The copies are not in git; run this again aft
 """
 import hashlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -46,8 +47,8 @@ def fetch_tecton():
 
 fetch_tecton()
 
-FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation"]
-FILES = ["GameData/regions.json"]
+FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation", "Assets/UI"]
+FILES = ["GameData/regions.json", "GameData/items.json", "GameData/recipes.json", "GameData/sandbox.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
 
 # Our own additions to the copies. Leaves between the camera and the player are thinned to a veil (buildings are left whole:
 # the player turns the camera). And what fades with distance is measured from where the player is, not from our camera,
@@ -137,4 +138,8 @@ for src in [p for f in FOLDERS for p in (SOURCE / f).rglob("*") if p.is_file()] 
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         copied += 1
+# what is found where: Baltic Drive's lists with ours laid over them
+loot = json.loads((SOURCE / "GameData/loot.json").read_text(encoding="utf-8"))
+loot["containers"].update(json.loads((TARGET / "Data/loot.json").read_text(encoding="utf-8"))["containers"])
+(TARGET / "GameData/loot.json").write_text(json.dumps(loot, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 print(f"{copied} files copied")

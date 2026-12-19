@@ -19,6 +19,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   in `docs/FOR_TECTON.md`.
 - `Furniture.cs`: which models stand for which of Tecton's furniture. After changing it: `-- --pieces=<folder> --bright` (does it fit,
   and a picture of each kind).
+- `Stash.cs` owns the backpack and everything in furniture; `PackScreen.cs` only asks it. What is found where: `game/Data/loot.json`
+  (ours), laid over Baltic Drive's by `tools/borrow.py`: run that after changing it. Check: `-- --search=<folder>`.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four
