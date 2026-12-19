@@ -30,6 +30,7 @@ namespace Mist;
 /// --skills=folder (learning, books),
 /// --people=folder (jobs, traits, names),
 /// --lake=folder (water by dusk and torch, and what it costs; --still: without waves),
+/// --roads=folder (how roads join, at a dozen real places),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -74,7 +75,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people", "lake" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -160,6 +161,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("skills", out folder)) _ = SkillsTest(folder);
         else if (_args.TryGetValue("people", out folder)) _ = PeopleTest(folder);
         else if (_args.TryGetValue("lake", out folder)) _ = LakeTest(folder);
+        else if (_args.TryGetValue("roads", out folder)) _ = RoadsTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
