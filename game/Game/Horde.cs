@@ -73,9 +73,36 @@ public sealed partial class Horde : Node3D
         {
             var i = _all[k];
             if (i.GlobalPosition.DistanceTo(You.GlobalPosition) < Far && (i.In == null || Rooms.All.Contains(i.In))) continue;
+            if (i.WasYou) Report(i);
             i.QueueFree(); _all.RemoveAt(k);
         }
+        foreach (var i in _all) if (i.WasYou && i.Now != Infected.State.Dead) Report(i);
+        Risen();
         if (!Empty) AddOne();
+    }
+
+    /// <summary>Tells the stash where one of those before you is now.</summary>
+    public void Report(Infected i, bool down = false)
+    {
+        var (x, y, z) = WorldOrigin.ToWorld(i.GlobalPosition);
+        _stash.Moved(i.Key, x, y, z, i.Rotation.Y, i.In?.Id ?? "", i.In != null ? Rooms.StoreyAt(i.In, i.GlobalPosition.Y) : 0, down);
+    }
+
+    /// <summary>Those before you whose time has come get up where they lay, however near you are. Not the one you still are.</summary>
+    private void Risen()
+    {
+        if (You.Down) return;
+        foreach (var g in _stash.Gone)
+        {
+            if (!g.Walks || _all.Any(i => i.Key == g.Key)) continue;
+            var at = WorldOrigin.ToLocal(g.X, g.Y + 0.05, g.Z);
+            if (at.DistanceTo(You.GlobalPosition) > Near) continue;
+            var inside = g.In == "" ? null : Rooms.All.FirstOrDefault(b => b.Id == g.In);
+            if (g.In != "" && inside == null) continue;       // there's no floor to stand on until the building is there
+            var i = Put(g.Key, at);
+            i.In = inside; i.Rotation = new Vector3(0, g.Turn, 0); i.GetUp();
+            return;
+        }
     }
 
     /// <summary>One new one a look, so that dressing them never holds up the game.</summary>
@@ -103,7 +130,7 @@ public sealed partial class Horde : Node3D
     /// <summary>Everybody away, and your footsteps forgotten: you're somewhere else.</summary>
     public void Jump()
     {
-        foreach (var i in _all) i.QueueFree();
+        foreach (var i in _all) { if (i.WasYou && i.Now != Infected.State.Dead) Report(i); i.QueueFree(); }
         _all.Clear(); _steps.Clear(); _look = 0;
     }
 

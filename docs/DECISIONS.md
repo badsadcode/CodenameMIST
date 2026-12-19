@@ -110,10 +110,31 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   Plain JSON with `//` lines. Our own `Rules.cs` replaces Baltic Drive's Sandbox, which had two numbers of ours; its items now ask ours.
   Project Zomboid's installation and the settings of Tom's server were read for ideas only: nothing of them is in the game or the repo.
 - **D45, 19 Dec 2026. No empty settings**: `tools/check.sh` reports any that nothing reads.
+- **D46, 19 Dec 2026. Wounds.** (Tom: "Start on wounds") A blow bruises, scratches, cuts or bites, in one of eleven places; from
+  behind it bites three times as often. A wound bleeds until it's bandaged or clots, gets dirty when open or under a dirty bandage,
+  festers from half dirty on, and then doesn't heal. Legs slow you, arms and hands make you slow and weak, pain takes some of both.
+  Measured: a bite left alone kills in 13 minutes, a deep cut in under two hours, a scratch heals; bandaged they heal in 70, 36 and 12.
+- **D47, 19 Dec 2026. Infection, and nobody tells you.** A bite always gives it, a deep cut one time in four, a scratch one in fourteen:
+  one blow in five from in front. Two to three days (hours of play), worse from the middle on, no cure. A festering wound brings the
+  same words ("Queasy", "Feverish"), so you can't be sure. The settings hold the chances, the days and who rises.
+- **D48, 19 Dec 2026. Getting up again.** Whoever dies with it gets up within a minute where they lay, in the same clothes, with the
+  backpack, and is one of the infected; it keeps its place while you're away. Put down, it stays down and can be searched. Everybody
+  now wears the backpack they carry.
+- **D49, 19 Dec 2026. Medicine does different things**: bandages (clean), makeshift ones and rags (not clean), plasters (scratches
+  only), disinfectant (cleans), first aid kits (clean, dress and give some health), painkillers (ten minutes). H shows your wounds with
+  the best thing you have for each.
+- **D50, 19 Dec 2026. Weapons stagger by their weight.** Ten staged fights each (`--infected --duels=hammer`) showed a hammer losing to
+  bare hands against four: it struck too slowly to keep them reeling. Now heavy ones stagger for longer and drive back the next one.
+  Against four, standing still: axe, hammer, saucepan and knife win ten of ten (80, 95, 88 and 56 health left), bare hands six. Easy with
+  a heavy one; being out of breath is meant to limit it.
+- **D51, 19 Dec 2026. The signs are called badoodles** (Tom). What's needed is in `docs/ART_SPEC.md`; one dropped into `game/UI/Badoodles/`
+  under its name is used at once, the borrowed icon until then.
 
 ## Open
 
-- **Being hit** only hurts so far; wounds and infection come with the plan in `docs/SURVIVAL.md`.
+- **The title:** "Rotland" was Tom's idea, but a zombie survival game of that name is announced on Steam for 2027. Taken.
+
+- **Wounds, not there yet:** clothes that protect, broken bones, stitches, glass, washing bandages, seeing the wounds on the figure.
 - **Infected, not there yet:** the weapon isn't seen in your hand, they make no sound, none start indoors, nothing in their pockets.
 
 - **Not there yet:** cooking (dry rice is refused until then; a cooker only boils water), tin openers, village wells (Baltic Drive

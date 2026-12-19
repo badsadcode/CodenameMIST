@@ -15,8 +15,8 @@ public sealed partial class Signs : Control
     private static readonly Color[] Bad = { Paper, new(0.86f, 0.88f, 0.70f), new(0.97f, 0.80f, 0.38f), new(0.98f, 0.56f, 0.26f), new(0.96f, 0.30f, 0.22f) };
     private static readonly Dictionary<string, Texture2D> _icons = new();
     private readonly Func<Body> _you;
-    private readonly int[] _level = new int[3];
-    private readonly double[] _told = new double[3];
+    private readonly int[] _level = new int[5];
+    private readonly double[] _told = new double[5];
     private double _now, _saidFor, _dark;
     private bool _drawn;
     private string _said = "";
@@ -29,7 +29,19 @@ public sealed partial class Signs : Control
     public Signs(Func<Body> you) { _you = you; Name = "Signs"; }
     public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
 
-    public static Texture2D Icon(string name) => _icons.TryGetValue(name, out var t) ? t : _icons[name] = ResourceLoader.Load<Texture2D>($"res://Assets/UI/bar_icons/icon_{name}.png");
+    private static readonly Dictionary<string, Texture2D?> _own = new();
+
+    /// <summary>Our own badoodle (docs/ART_SPEC.md), the one for this level if there is one; null until it's drawn.</summary>
+    private static Texture2D? Own(string name, int level = 0)
+    {
+        string key = $"{name}_{level}";
+        if (_own.TryGetValue(key, out var have)) return have;
+        foreach (string file in new[] { key, name })
+            if (ResourceLoader.Exists($"res://UI/Badoodles/{file}.png")) return _own[key] = ResourceLoader.Load<Texture2D>($"res://UI/Badoodles/{file}.png");
+        return _own[key] = null;
+    }
+
+    public static Texture2D Icon(string name) => Own(name) ?? (_icons.TryGetValue(name, out var t) ? t : _icons[name] = ResourceLoader.Load<Texture2D>($"res://Assets/UI/bar_icons/icon_{name}.png"));
 
     /// <summary>Red at the edges: you were hit.</summary>
     public void Flash() => _hurt = 1;
@@ -43,7 +55,7 @@ public sealed partial class Signs : Control
         _now += delta; _saidFor -= delta; _hurt = Math.Max(0, _hurt - delta * 2.2);
         _dark = Over != null ? Math.Min(1, _dark + delta / 2.5) : 0;
         var b = _you();
-        bool any = _hurt > 0 || Over != null || Doing != null || _saidFor > 0 || Body.Hurt(b.Health).Level + Body.Thirsty(b.Water).Level + Body.Hungry(b.Food).Level > 0;
+        bool any = _hurt > 0 || Over != null || Doing != null || _saidFor > 0 || b.Wounds.Count + Body.Hurt(b.Health).Level + Body.Feverish(b.Fever).Level + Body.Thirsty(b.Water).Level + Body.Hungry(b.Food).Level > 0;
         if (any || _drawn) QueueRedraw();       // (once more after the last of it, to wipe it)
         _drawn = any;
     }
@@ -62,15 +74,15 @@ public sealed partial class Signs : Control
         {
             DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.01f, 0.02f, 0.015f, (float)_dark * 0.86f));
             float a = (float)Math.Clamp(_dark * 2 - 1, 0, 1), mid = Size.Y * 0.42f;
-            Line(b.Cause == Body.Infected ? "The infected caught you." : $"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
+            Line(b.Cause == Body.ByInfected ? "The infected caught you." : $"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
             Line($"{Over}, after {Span(b.Lived)}.", mid + 42, 19, new Color(Paper, a * 0.8f));
-            Line("Enter: somebody else tries. Your things stay where you fell.", mid + 110, 17, new Color(Bad[1], a));
+            Line(b.WillRise ? "Enter: somebody else tries. You won't lie here long, and you have your things on you." : "Enter: somebody else tries. Your things stay where you fell.", mid + 110, 17, new Color(Bad[1], a));
             return;
         }
         if (_hurt > 0)
             for (int i = 0; i < 12; i++) DrawRect(new Rect2(Vector2.Zero, Size).Grow(-i * 9), new Color(0.75f, 0.08f, 0.05f, (float)_hurt * 0.4f * (1 - i / 12f)), false, 9);
-        var signs = new[] { ("health", Body.Hurt(b.Health)), ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)) };
-        float y = Size.Y * 0.30f;
+        var signs = new[] { ("health", b.Bleeding ? (Math.Max(3, Body.Hurt(b.Health).Level), "Bleeding") : Body.Hurt(b.Health)), ("pain", Body.Hurting(b.Pain)), ("temperature", Body.Feverish(b.Fever)), ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)) };
+        float y = Size.Y * 0.22f;
         for (int i = 0; i < signs.Length; i++)
         {
             var (icon, (level, word)) = signs[i];
@@ -81,7 +93,15 @@ public sealed partial class Signs : Control
             var c = new Color(Bad[level], beat);
             var box = new Rect2(Size.X - 64, y, 46, 46);
             DrawRect(box, new Color(0.035f, 0.06f, 0.05f, 0.8f)); DrawRect(box, c, false, level >= 3 ? 2.5f : 1.5f);
-            DrawTextureRect(Icon(icon), box.Grow(-8), false, c);
+            string mine = icon == "temperature" ? "fever" : icon == "health" && b.Bleeding ? "bleeding" : icon;
+            if (Own(mine, level) is { } own) DrawTextureRect(own, box.Grow(-8), false, c);
+            else if (icon != "pain") DrawTextureRect(Icon(icon), box.Grow(-8), false, c);
+            else       // (there's no picture for it: a bolt)
+            {
+                var o = box.Position;
+                DrawColoredPolygon(new[] { o + new Vector2(27, 8), o + new Vector2(14, 25), o + new Vector2(22, 25) }, c);
+                DrawColoredPolygon(new[] { o + new Vector2(19, 38), o + new Vector2(32, 21), o + new Vector2(24, 21) }, c);
+            }
             if (level >= 3 || _now < _told[i]) Line(word, y + 30, 17, Bad[level], HorizontalAlignment.Right, 76);
             y += 56;
         }

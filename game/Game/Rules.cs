@@ -51,9 +51,9 @@ public static class Rules
     public static readonly Rule StartWater = Number("start_water", 80, 1, 100, "How watered somebody new is (of 100).");
     public static readonly Rule StarvingHurts = Number("starving_hurts", 15, 0, 1000, "Health lost a minute when starving (you have 100).");
     public static readonly Rule ThirstHurts = Number("thirst_hurts", 24, 0, 1000, "Health lost a minute when dying of thirst.");
-    public static readonly Rule Mends = Number("mends", 9, 0, 1000, "Health a minute that comes back by itself while you're fed and watered.");
-    public static readonly Rule MendsUpTo = Number("mends_up_to", 70, 0, 100, "It comes back by itself only up to here; the rest takes bandages.");
-    public static readonly Rule BandageHeals = Number("medicine_heals", 1, 0, 10, "How much bandages and first aid kits heal (times the normal).");
+    public static readonly Rule Mends = Number("mends", 9, 0, 1000, "Health a minute that comes back by itself while you're fed and watered and don't bleed. Wounds slow it.");
+    public static readonly Rule MendsUpTo = Number("mends_up_to", 100, 0, 100, "It comes back by itself only up to here.");
+    public static readonly Rule BandageHeals = Number("medicine_heals", 1, 0, 10, "How much health a first aid kit gives back at once (times the normal 20).");
     public static readonly Rule RottenHurts = Number("rotten_food_hurts", 10, 0, 100, "Health lost by eating something rotten.");
     public static readonly Rule DirtyHurts = Number("dirty_water_hurts", 8, 0, 100, "Health lost by drinking river water that wasn't boiled.");
 
@@ -106,6 +106,26 @@ public static class Rules
     public static readonly Rule Remembers = Number("remember_seconds", 14, 0, 3600, "How long they keep following after they lose sight of you.");
     public static readonly Rule HoldOn = Number("hold_you_back", 0.25f, 0, 1, "The share of your pace each one within arm's length takes away.");
 
+    private static readonly bool _wounds = Group("wounds", "What their blows do to you");
+    public static readonly Rule Skin = Number("break_the_skin", 0.7f, 0, 1, "How often a blow leaves a wound and not just a bruise (1: always).");
+    public static readonly Rule Cuts = Number("deep_cuts", 0.3f, 0, 1, "How many of the wounds are deep cuts. What's neither cut nor bite is a scratch.");
+    public static readonly Rule Bites = Number("bites", 0.15f, 0, 1, "How many are bites, from in front.");
+    public static readonly Rule BitesBehind = Number("bites_from_behind", 0.45f, 0, 1, "How many are bites, from behind.");
+    public static readonly Rule Severity = Number("severity", 1, 0.1f, 10, "How serious they are: how long they bleed and take to heal, how much they hurt and hinder (times the normal).");
+    public static readonly Rule Bleeding = Number("bleeding", 1, 0, 10, "How fast you lose blood (times the normal: 1 health a minute from a scratch, 5 from a cut, 8 from a bite).");
+    public static readonly Rule Heals = Number("healing", 1, 0, 100, "How fast wounds heal (times the normal: 12, 35 and 70 minutes when bandaged).");
+    public static readonly Rule Dirt = Number("dirty_wounds", 1, 0, 10, "How fast wounds get dirty, and how bad that is (times the normal). 0: they never fester.");
+
+    private static readonly bool _infection = Group("infection", "The illness they carry. A day is an hour of play");
+    public static readonly Rule BiteInfects = Number("bite_infects", 1, 0, 1, "How often a bite gives it to you (1: always).");
+    public static readonly Rule CutInfects = Number("cut_infects", 0.25f, 0, 1, "How often a deep cut does. For spit only, put 0 here and below.");
+    public static readonly Rule ScratchInfects = Number("scratch_infects", 0.07f, 0, 1, "How often a scratch does.");
+    public static readonly Rule DaysLeast = Number("days_at_least", 2, 0, 1000, "Days from catching it to the end, at least.");
+    public static readonly Rule DaysMost = Number("days_at_most", 3, 0, 1000, "At most.");
+    public static readonly Rule Rise = YesNo("they_rise", true, "Whether those who die with it get up again.");
+    public static readonly Rule Everybody = YesNo("everybody_has_it", false, "Whether everybody gets up again, whatever they died of.");
+    public static readonly Rule RiseSeconds = Number("rise_within_seconds", 60, 0, 1000000, "How long they lie before they get up: anything up to this.");
+
     private static readonly bool _fighting = Group("fighting", "Hitting back. An infected has 60 health, see above");
     public static readonly Rule Axe = Number("axe", 60, 0, 10000, "What a blow with an axe takes.");
     public static readonly Rule Hammer = Number("hammer", 34, 0, 10000, "A hammer.");
@@ -115,10 +135,10 @@ public static class Rules
     public static readonly Rule Scissors = Number("scissors", 15, 0, 10000, "Scissors.");
     public static readonly Rule BootHurts = Number("boot", 26, 0, 10000, "A kick at one that lies down.");
     public static readonly Rule ShoveHurts = Number("shove", 0, 0, 10000, "A shove with bare hands.");
-    public static readonly Rule ShoveFalls = Number("shove_knocks_down", 0.4f, 0, 1, "How often a shove knocks one down (1: always).");
-    public static readonly Rule BlowFalls = Number("blow_knocks_down", 0.2f, 0, 1, "How often a blow with a weapon does.");
+    public static readonly Rule ShoveFalls = Number("shove_knocks_down", 0.3f, 0, 1, "How often a shove knocks one down (1: always).");
+    public static readonly Rule BlowFalls = Number("blow_knocks_down", 0.35f, 0, 1, "How often a blow with a weapon does.");
 
-    public static readonly Rule Several = YesNo("one_swing_several", true, "Whether an axe can hit two at once, and a shove push two.");
+    public static readonly Rule Several = YesNo("one_swing_several", true, "Whether an axe can hit two at once, a shove push two, and a heavy weapon drive back the next one.");
 
     private static readonly bool _map = Group("map", "The map of Poland (M)");
     public static readonly Rule Teleport = YesNo("travel", true, "Whether T on the map takes you anywhere at once.");

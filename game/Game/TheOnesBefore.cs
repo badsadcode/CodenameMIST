@@ -19,6 +19,10 @@ public sealed partial class TheOnesBefore : Node3D
 
     public TheOnesBefore(Stash stash, Rooms rooms) { _stash = stash; _rooms = rooms; Name = "TheOnesBefore"; }
 
+    /// <summary>The infected, to leave out those of them who were you and are on their feet, or still lie where they were put down.</summary>
+    public Horde? Horde;
+    private bool AsInfected(Gone g) => Horde != null && Horde.All.Any(i => i.Key == g.Key);
+
     private bool OnYourFloor(Gone g) => (_rooms.Here?.Id ?? "") == g.In && (g.In == "" || _rooms.Storey == g.Storey);
 
     /// <param name="down">You lie there yourself: the last one is you.</param>
@@ -29,10 +33,10 @@ public sealed partial class TheOnesBefore : Node3D
             var g = _stash.Gone[i];
             double away = Math.Sqrt((g.X - x) * (g.X - x) + (g.Z - z) * (g.Z - z));
             bool have = _shown.TryGetValue(g.Key, out var s);
-            if (have && away > Far) { s.Node.QueueFree(); _shown.Remove(g.Key); continue; }
+            if (have && (away > Far || g.Walks || AsInfected(g))) { s.Node.QueueFree(); _shown.Remove(g.Key); continue; }
             if (!have)
             {
-                if (away > Near || down && i == _stash.Gone.Count - 1) continue;
+                if (away > Near || g.Walks || AsInfected(g) || down && i == _stash.Gone.Count - 1) continue;
                 var node = new Node3D();
                 AddChild(node);
                 _shown[g.Key] = s = (node, Figure.Lie(node, g.In == "" ? 1 : Rooms.Layer));
@@ -52,7 +56,7 @@ public sealed partial class TheOnesBefore : Node3D
         var found = new List<(Spot S, float D)>();
         foreach (var g in _stash.Gone)
         {
-            if (!OnYourFloor(g)) continue;
+            if (g.Walks || !OnYourFloor(g)) continue;
             var p = WorldOrigin.ToLocal(g.X, g.Y, g.Z);
             float d = new Vector2(p.X - at.X, p.Z - at.Z).Length();
             if (d > Reach || MathF.Abs(p.Y - at.Y) > 0.9f) continue;

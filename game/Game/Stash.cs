@@ -14,7 +14,13 @@ public sealed record Spot(string Key, string Furniture, string List, string? Roo
 
 /// <summary>Somebody who didn't make it: where they lie (in the world; the building and storey, "" outdoors), and of what. Their
 /// backpack is an opened piece like any other, under the same key.</summary>
-public sealed record Gone(string Key, double X, double Y, double Z, float Turn, string In, int Storey, string Cause);
+/// <param name="Rises">When they get up (the world's clock, seconds); below 0: never.</param>
+/// <param name="Down">Up, and put down again: for good.</param>
+public sealed record Gone(string Key, double X, double Y, double Z, float Turn, string In, int Storey, string Cause, double Rises = -1, bool Down = false)
+{
+    /// <summary>Walking about, backpack and all.</summary>
+    public bool Walks => !Down && Rises >= 0 && WorldClock.Seconds >= Rises;
+}
 
 /// <summary>
 /// The one place that knows what lies where: what's in your backpack and in every piece of furniture anybody has opened. What a
@@ -223,12 +229,12 @@ public sealed class Stash
 
     /// <summary>Eats, drinks or uses one of a pile: it's gone from there and in you, in one go. What it leaves (a bottle) goes back
     /// to the same place if there's room. Returns what to say; null when the thing isn't there any more.</summary>
-    public string? Use(Inventory from, ItemStack what)
+    public string? Use(Inventory from, ItemStack what, Wound? on = null)
     {
-        if (ItemDb.Get(what.Id) is not { } d || You.Refuse(d) != null) return null;
+        if (ItemDb.Get(what.Id) is not { } d || You.Refuse(d, on) != null || on != null && !You.Wounds.Contains(on)) return null;
         int stage = Freshness.Stage(what);
         if (from.TakeOne(what.Id, stage) is not { } one) return null;
-        string said = You.Take(d, stage);
+        string said = You.Take(d, stage, on);
         if (d.Leaves != null && from.Add(d.Leaves, 1, one.Made, squeeze: false) == 0) said += $" No room for the {ItemDb.Get(d.Leaves)?.Name ?? "rest"}: you leave it.";
         Touch();
         return said;
@@ -238,7 +244,7 @@ public sealed class Stash
     /// neither loses it nor makes two of it.</summary>
     public void Died(double x, double y, double z, float turn, string building, int storey)
     {
-        var g = new Gone($"gone/{Gone.Count + 1}", x, y, z, turn, building, storey, You.Cause);
+        var g = new Gone($"gone/{Gone.Count + 1}", x, y, z, turn, building, storey, You.Cause, You.WillRise ? WorldClock.Seconds + Random.Shared.NextDouble() * Rules.RiseSeconds : -1);
         var left = new Inventory();
         left.Stacks.AddRange(Pack.Stacks);
         Pack.Stacks.Clear();
@@ -246,6 +252,16 @@ public sealed class Stash
         _opened[g.Key] = left; _kinds[g.Key] = "gone";
         Gone.Add(g);
         Save();
+    }
+
+    /// <summary>Where one who got up is now, or was put down.</summary>
+    public void Moved(string key, double x, double y, double z, float turn, string building, int storey, bool down)
+    {
+        int i = Gone.FindIndex(g => g.Key == key);
+        if (i < 0) return;
+        var was = Gone[i];
+        Gone[i] = was with { X = x, Y = y, Z = z, Turn = turn, In = building, Storey = storey, Down = was.Down || down };
+        if (down || Math.Abs(was.X - x) + Math.Abs(was.Z - z) > 2) Touch();
     }
 
     /// <summary>Somebody else, with nothing. What was opened stays as it was left.</summary>
@@ -267,7 +283,7 @@ public sealed class Stash
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public Dictionary<string, double> Killed { get; set; } = new(); public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<object[]> Wounds { get; set; } = new(); public Dictionary<string, double> Killed { get; set; } = new(); public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -278,7 +294,8 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Killed = _killed, Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived, You.CaughtAt, You.EndsAt, You.Painless],
+                Wounds = You.Wounds.Select(w => new object[] { w.At.ToString(), w.Kind.ToString(), w.Open, w.Blood, w.Dirt, w.Bandage, w.Worn }).ToList(), Pack = Write(Pack), Killed = _killed, Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -300,6 +317,11 @@ public sealed class Stash
             }
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
+            if (y.ValueKind == JsonValueKind.Array && y.GetArrayLength() >= 8) { You.CaughtAt = y[5].GetDouble(); You.EndsAt = y[6].GetDouble(); You.Painless = y[7].GetSingle(); }
+            if (doc.RootElement.TryGetProperty("Wounds", out var wounds))
+                foreach (var w in wounds.EnumerateArray())
+                    if (Enum.TryParse<Part>(w[0].GetString(), out var part) && Enum.TryParse<Harm>(w[1].GetString(), out var harm))
+                        You.Wounds.Add(new Wound { At = part, Kind = harm, Open = w[2].GetSingle(), Blood = w[3].GetSingle(), Dirt = w[4].GetSingle(), Bandage = w[5].GetString() ?? "", Worn = w[6].GetSingle() });
             if (You.Dead) You = new Body();       // the game was left on the last page: their things lie where they fell
             if (doc.RootElement.TryGetProperty("Killed", out var killed)) 
             {

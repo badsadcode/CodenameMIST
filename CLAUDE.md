@@ -32,6 +32,9 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Horde.cs` (who lives where, your footsteps, noise), `Infected.cs` (one of them), `Fighting.cs` (hitting back), `Feet.cs` (how
   you and they walk). Check: `-- --infected=<folder>`; what a crowd costs: add `--crowd` and run it alone. Other tests have none
   about, except `--shots`, where they do no harm.
+- `Wounds.cs` (half of `Body`: wounds, bandages, the illness), `WoundsPanel.cs` (half of `PackScreen`: H). Those before you who rise
+  are `Infected` with a `gone/` key; the stash's `Gone` says whether they lie, walk or are down for good. Check: `-- --wounds=<folder>`.
+- Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

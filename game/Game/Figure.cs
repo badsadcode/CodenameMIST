@@ -96,7 +96,7 @@ public sealed partial class Figure : CharacterBody3D
         AddChild(Feet.Shape());
         AddChild(_smooth);
         _smooth.AddChild(_model);
-        (_skeleton, _tree) = PlayerLook.Default().Build(_model);
+        (_skeleton, _tree) = Yours().Build(_model);
         FreeArms();
         foreach (var m in _model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = Own;
         Torch.Position = new Vector3(0.22f, 1.35f, -0.36f);
@@ -223,10 +223,18 @@ public sealed partial class Figure : CharacterBody3D
     /// <summary>The falling clip is held this long before its end, where it would fade back to standing (s).</summary>
     private const float StillBefore = 0.35f;
 
+    /// <summary>What you have on: the same for everybody who starts, with the backpack on your back.</summary>
+    public static PlayerLook Yours()
+    {
+        var look = PlayerLook.Default();
+        look.Wear["back"] = new PlayerLook.Garment { Id = "backpack", Color = "#5a5a3c", Color2 = "#3c3a2c" };
+        return look;
+    }
+
     /// <summary>Somebody lying as they fell, for the ones before you: no physics, no moving. Must be in the tree already.</summary>
     public static Skeleton3D? Lie(Node3D under, uint layer)
     {
-        var (skeleton, tree) = PlayerLook.Default().Build(under);
+        var (skeleton, tree) = Yours().Build(under);
         foreach (var m in under.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = layer;
         if (tree?.GetNodeOrNull<AnimationPlayer>(tree.AnimPlayer) is not { } player || !player.HasAnimation("DeathCrumple")) return skeleton;
         tree.Active = false;       // it has never run; asked to jump ahead, it stayed standing

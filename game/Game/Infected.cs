@@ -49,6 +49,9 @@ public sealed partial class Infected : CharacterBody3D
         _think = _dice.NextDouble() * 0.2;
     }
 
+    /// <summary>One of those before you, up again, with what they carried.</summary>
+    public bool WasYou => Key.StartsWith("gone/");
+
     public Vector3 Facing => -GlobalBasis.Z;
 
     public override void _Ready()
@@ -57,7 +60,9 @@ public sealed partial class Infected : CharacterBody3D
         Outside(true);
         AddChild(Feet.Shape());
         AddChild(_smooth); _smooth.AddChild(_model);
-        var (_, tree) = Clothes(_seed).Build(_model);
+        var look = Clothes(_seed);
+        if (WasYou) { string skin = look.Skin; look = Figure.Yours(); look.Skin = skin; }
+        var (_, tree) = look.Build(_model);
         _player = _model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
         if (tree != null) { tree.Active = false; tree.QueueFree(); }       // the clips played straight cost far less than the blending
         foreach (string loop in new[] { "ZombieWalk", "IdleDrunk" }) if (_player?.HasAnimation(loop) == true) _player.GetAnimation(loop).LoopMode = Animation.LoopModeEnum.Linear;
@@ -265,9 +270,10 @@ public sealed partial class Infected : CharacterBody3D
 
     // ---- what is done to it ------------------------------------------------------------------------------------------------------
 
-    /// <summary>Hit or shoved from <paramref name="from"/>; <paramref name="floor"/>: hard enough to fall. Returns whether that was
+    /// <summary>Hit or shoved from <paramref name="from"/>; <paramref name="floor"/>: hard enough to fall;
+    /// otherwise it reels for <paramref name="stagger"/> seconds. Returns whether that was
     /// the end of it.</summary>
-    public bool Take(float damage, Vector3 from, float push, bool floor)
+    public bool Take(float damage, Vector3 from, float push, float stagger, bool floor)
     {
         if (Now == State.Dead) return false;
         var away = ((GlobalPosition - from) with { Y = 0 }).Normalized();
@@ -287,13 +293,16 @@ public sealed partial class Infected : CharacterBody3D
             Play("DeathBackward", 1.2f, 0.1f, true);
             return false;
         }
-        _push = away * push; _reel = 0.55; Now = State.Chase; _lost = Rules.Remembers;
-        Play("HitTorsoFront", 1.2f, 0.08f, true);
+        _push = away * push; _reel = stagger; Now = State.Chase; _lost = Rules.Remembers;
+        Play("HitTorsoFront", 0.7f / stagger, 0.08f, true);
         return false;
     }
 
     /// <summary>The world's middle moved.</summary>
     public void Shift(Vector3 by) { Position -= by; Home -= by; _goal -= by; }
+
+    /// <summary>Lies there and gets up.</summary>
+    public void GetUp() { Now = State.Down; _rising = false; _down = 0.6; Play("DeathBackward", 8, 0, true); }
 
     /// <summary>For the self-test: stands here, looking that way.</summary>
     public void Face(Vector3 way) { Rotation = new Vector3(0, MathF.Atan2(-way.X, -way.Z), 0); _goal = Home = GlobalPosition; _rest = 60; }

@@ -31,9 +31,7 @@ Tom showed the settings of the Zomboid server he runs. What they say about the g
 
 ## Proposed order
 1. ~~The settings file~~ (done)
-2. **Wounds and infection.** Where you were hit (11 places or so); scratch, cut or bite; bleeding, pain, bandages, dirty wounds.
-   Settings: how it spreads (blood and spit, spit only, everybody has it, not at all), the chance for each kind of wound, how long until
-   the end, how soon they get up, how serious wounds are. Then **getting up again** with the backpack on (Tom: yes).
+2. ~~Wounds and infection, and getting up again~~ (done: D46 to D49)
 3. **The state you're in**: tired, out of breath, carrying too much, afraid, ill, cold.
 4. **Skills**, learnt by doing and from books, each with its own speed.
 5. **Who you are**: occupations and traits, good ones bought with bad ones, at the start.

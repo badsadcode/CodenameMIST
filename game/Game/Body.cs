@@ -8,7 +8,7 @@ namespace Mist;
 /// Nothing is eaten by itself: that is the player's to decide. The rules grew out of Baltic Drive's Survival. Kept and saved by the
 /// <see cref="Stash"/>, so that a tin is never both eaten and still in the backpack.
 /// </summary>
-public sealed class Body
+public sealed partial class Body
 {
     /// <summary>Minutes from full to empty, standing still.</summary>
     public static float FoodMinutes => Rules.FoodMinutes;
@@ -26,9 +26,9 @@ public sealed class Body
     /// <summary>What did it: "You died of ...".</summary>
     public string Cause => _cause != "" ? _cause : Water <= 0 ? "thirst" : "hunger";
 
-    public bool CanSprint => Water > 15 && Food > 8 && Health > 25;
+    public bool CanSprint => Water > 15 && Food > 8 && Health > 25 && Legs > 0.85f && Fever < 0.6f;
     /// <summary>How much of your usual pace is left.</summary>
-    public float Strength => (Rules.Weakest + (1 - Rules.Weakest) * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1);
+    public float Strength => (Rules.Weakest + (1 - Rules.Weakest) * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1) * Legs * (1 - 0.2f * Pain);
 
     public static float Effort(float speed) => speed < 0.4f ? 1 : speed > (Rules.Jog + Rules.Sprint) / 2 ? Rules.EffortSprint : speed > (Rules.Walk + Rules.Jog) / 2 ? Rules.EffortJog : Rules.EffortWalk;
 
@@ -40,22 +40,16 @@ public sealed class Body
         Water = MathF.Max(0, Water - dt * effort * 100 / (WaterMinutes * 60));
         if (Food <= 0) { Health -= dt * Rules.StarvingHurts / 60; _cause = "hunger"; }
         if (Water <= 0) { Health -= dt * Rules.ThirstHurts / 60; _cause = "thirst"; }
-        // a looked-after body mends by itself, but not all the way: that takes a bandage
-        if (Food > 50 && Water > 50 && Health < Rules.MendsUpTo) Health = MathF.Min(Rules.MendsUpTo, Health + dt * Rules.Mends / 60);
+        // a fed and watered body mends by itself, the slower the more wounds it has to see to; not while it bleeds or burns
+        if (Food > 50 && Water > 50 && Health < Rules.MendsUpTo && !Bleeding && Fever < 0.4f) Health = MathF.Min(Rules.MendsUpTo, Health + dt * Rules.Mends / 60 / (1 + Wounds.Count));
         if (Healing > 0 && Health > 0) { float h = MathF.Min(Healing, dt * 4); Healing -= h; Health = MathF.Min(100, Health + h); }
+        TickWounds(dt);
         if (Health <= 0) { Health = 0; Healing = 0; }
     }
 
-    /// <summary>One of the infected got you.</summary>
-    public void Hit(float by)
-    {
-        Health = MathF.Max(0, Health - by); Healing = 0;
-        _cause = Infected;
-    }
-
-    public const string Infected = "infected";
+    public const string ByInfected = "infected";
     /// <summary>How it ended, in words, from the cause.</summary>
-    public static string Fate(string cause) => cause == Infected ? "caught by the infected" : "died of " + cause;
+    public static string Fate(string cause) => cause == ByInfected ? "caught by the infected" : "died of " + cause;
 
     // ---- what goes in ----------------------------------------------------------------------------------------------------
 
@@ -63,14 +57,14 @@ public sealed class Body
     public static string? Verb(ItemDef? d) => d switch
     {
         { Category: "drink" } => "drink", { Category: "food" } => "eat",
-        { Category: "medical", Heal: > 0 } => "use", _ => null,
+        not null when IsMedicine(d) => "use", _ => null,
     };
 
     /// <summary>Why not now, or null.</summary>
-    public string? Refuse(ItemDef d)
+    public string? Refuse(ItemDef d, Wound? on = null)
     {
+        if (IsMedicine(d)) return RefuseMedicine(d.Id, on);
         if (d.Id == "rice") return "Dry rice? That needs cooking first.";
-        if (d.Category == "medical") return Health + Healing >= 99 ? "You're not hurt." : null;
         bool hungry = d.Food > 0 && Food < 95, thirsty = d.Drink > 0 && Water < 95;
         if (hungry || thirsty || d.Drink < 0) return null;
         return d.Category == "drink" ? "You're not thirsty." : "You're full.";
@@ -80,18 +74,18 @@ public sealed class Body
     public static (float Food, float Water, float Health) Gives(ItemDef d, int stage)
     {
         float k = Freshness.FoodFactor(stage);
-        if (d.Category == "medical") return (0, 0, d.Heal * Rules.BandageHeals);
+        if (IsMedicine(d)) return (0, 0, d.Id == "medkit" ? 20 * Rules.BandageHeals : 0);
         return (d.Food * k, d.Drink * k, stage == Freshness.Rotten ? -Rules.RottenHurts : d.Matches("tag:dirty_water") ? -Rules.DirtyHurts : 0);
     }
 
     /// <summary>It's down. Returns what to say.</summary>
-    public string Take(ItemDef d, int stage)
+    public string Take(ItemDef d, int stage, Wound? on = null)
     {
+        if (IsMedicine(d)) return Treat(d, on);
         var (food, water, health) = Gives(d, stage);
         Food = Math.Clamp(Food + food, 0, 100); Water = Math.Clamp(Water + water, 0, 100);
         string name = (stage == Freshness.Stale ? "stale " : stage == Freshness.Rotten ? "rotten " : "") + d.Name;
         string a = "aeiou".Contains(char.ToLowerInvariant(name[0])) ? "an" : "a";
-        if (health > 0) { Healing += health; return $"You patch yourself up with {a} {name}."; }
         if (health < 0) Health = MathF.Max(1, Health + health);       // it makes you ill; it doesn't finish you off
         string and = stage == Freshness.Rotten ? " Your stomach turns." : health < 0 ? " It tastes of mud. Your stomach turns." : d.Drink < 0 ? " It warms you, and makes you thirstier." : "";
         return $"You {Verb(d)} {a} {name}.{and}";

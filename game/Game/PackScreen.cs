@@ -24,14 +24,14 @@ public sealed partial class PackScreen : Control
     private List<Spot> _spots = new();
     private string? _at;                       // the piece shown on the right
     private float _looking;                    // still rummaging: seconds left
-    private readonly Action<Inventory, ItemStack> _use;
+    private readonly Action<Inventory, ItemStack, Wound?> _use;
     private Vector2 _mouse, _pressed;
     private bool _down;
     private (Inventory From, int Index, int Count, bool Turned, ItemStack Stack)? _hand;
     private string _said = "";
     private double _saidFor;
 
-    public PackScreen(Stash stash, Func<List<Spot>> near, Action<Inventory, ItemStack> use) { _stash = stash; _near = near; _use = use; Name = "Pack"; }
+    public PackScreen(Stash stash, Func<List<Spot>> near, Action<Inventory, ItemStack, Wound?> use) { _stash = stash; _near = near; _use = use; Name = "Pack"; }
 
     public override void _Ready()
     {
@@ -163,6 +163,7 @@ public sealed partial class PackScreen : Control
     {
         for (int i = 0; i < _spots.Count; i++) if (_spots.Count > 1 && Tab(i).HasPoint(_mouse)) { Choose(_spots[i].Key); return; }
         if (There is { IsEmpty: false } t && AllButton.HasPoint(_mouse)) { TakeAll(t); return; }
+        if (Remedy() is { } cure) { _use(_stash.Pack, cure.With, cure.On); return; }
         if (twice && PileAt(_mouse) is { } p) { _down = false; Across(p.Inv, p.Index, int.MaxValue); return; }
         _down = true; _pressed = _mouse;
     }
@@ -205,8 +206,8 @@ public sealed partial class PackScreen : Control
         switch (k.PhysicalKeycode)
         {
             case Key.R when _hand is { } h: _hand = h with { Turned = !h.Turned }; break;
-            case Key.E when Edible is { } e2: _use(e2.Inv, e2.What); break;
-            case Key.R or Key.I or Key.Escape: Hide(); break;
+            case Key.E when Edible is { } e2: _use(e2.Inv, e2.What, null); break;
+            case Key.R or Key.I or Key.H or Key.Escape: Hide(); break;
             case Key.Space when There is { IsEmpty: false } t: TakeAll(t); break;
             default: return;
         }
@@ -221,6 +222,7 @@ public sealed partial class PackScreen : Control
         Panel(PackBox, "Your backpack", $"{_stash.Pack.Weight:0.0} of {Stash.PackHolds:0} kg", font);
         DrawGrid(_stash.Pack, Corner(PackBox), font);
         Bars();
+        DrawWounds(font);
         for (int i = 0; i < _spots.Count && _spots.Count > 1; i++)
         {
             var r = Tab(i); var s = _spots[i];

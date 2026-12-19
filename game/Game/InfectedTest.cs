@@ -18,6 +18,7 @@ public partial class Main
         {
             while (_you!.Frozen) await Tick(1);
             var you = _stash.You;
+            if (_args.TryGetValue("duels", out var with)) { await Duels(with); GetTree().Quit(); return; }
             if (_args.ContainsKey("crowd")) { await Crowd(folder); GetTree().Quit(); return; }
 
             // where they live
@@ -56,7 +57,7 @@ public partial class Main
             void Back(bool torch = false)
             {
                 _march = Vector3.Zero; _aim = way; _you.Position = here; _you.Velocity = Vector3.Zero;
-                _you.Sneaking = _you.Sprinting = _you.Jogging = false; _you.TorchOn = torch; you.Health = 100; you.Food = you.Water = 80;
+                _you.Sneaking = _you.Sprinting = _you.Jogging = false; _you.TorchOn = torch; you.Health = 100; you.Food = you.Water = 80; you.Wounds.Clear(); you.CaughtAt = -1;
             }
             async Task Secs(double s) => await Tick((int)(s * 60));
             float Gap(Infected i) => i.GlobalPosition.DistanceTo(_you.GlobalPosition);
@@ -82,6 +83,7 @@ public partial class Main
             Check("it hits", you.Health is < 94 and > 86, $"health {you.Health:0}"); await Picture(folder, "2_hit");
             float before = you.Health; await Secs(10);
             Check("and goes on", you.Health < before - 15, $"{(before - you.Health) / 10:0.0} health a second");
+            you.Wounds.Clear(); you.Health = 100;
             _march = -way; await Secs(5); _march = Vector3.Zero;
             Check("you can walk away from it", Gap(a) > 1.6f, $"{Gap(a):0.0} m after 5 s");
 
@@ -200,8 +202,9 @@ public partial class Main
             // dead stay dead; the others come back
             Travel(_start.X, _start.Z); while (_you.Frozen) await Tick(1);
             _horde.Empty = false; await Secs(4);
-            var living = _horde.All.Select(i => i.Key).ToList();
-            Check("the street fills by itself, out of sight", living.Count > 2 && _horde.All.All(i => Gap(i) > 20), $"{living.Count}");
+            // (this test has died here before, and what rose of it is about too)
+            var living = _horde.All.Where(i => !i.WasYou).Select(i => i.Key).ToList();
+            Check("the street fills by itself, out of sight", living.Count > 2 && _horde.All.All(i => i.WasYou || Gap(i) > 20), $"{living.Count}");
             if (living.Count > 1)
             {
                 _stash.Kill(living[0]); _stash.Save();
@@ -215,11 +218,47 @@ public partial class Main
             _horde.Jump(); _horde.Empty = true; _horde.Harmless = false; here = _you.GlobalPosition;
             Back(); you.Health = 6; a = One(3, true); for (int i = 0; i < 900 && !_you.Down; i++) await Tick(1);
             await Secs(4); await Picture(folder, "7_end");
-            Check("it can be the end of you", _you.Down && _stash.Gone[^1].Cause == Body.Infected, _stash.Gone.LastOrDefault()?.Cause ?? "still standing");
+            Check("it can be the end of you", _you.Down && _stash.Gone[^1].Cause == Body.ByInfected, _stash.Gone.LastOrDefault()?.Cause ?? "still standing");
             GD.Print($"[Infected] {(wrong == 0 ? "all fine" : wrong + " WRONG")}");
         }
         catch (Exception e) { GD.PushError("[Infected] " + e); }
         GetTree().Quit();
+    }
+
+    /// <summary>--infected --duels=hammer (or hands): ten fights, standing still, against two and against four at once: how many you
+    /// win and what's left of you. One fight says little: luck decides it.</summary>
+    private async Task Duels(string with)
+    {
+        var here = _you!.GlobalPosition; int named = 0;
+        foreach (int against in new[] { 2, 4 })
+        {
+            int won = 0, dead = 0; float left = 0, time = 0;
+            for (int round = 0; round < 10; round++)
+            {
+                _horde.Jump(); _stash.SomebodyElse(); _you.Position = here; _march = Vector3.Zero;
+                if (with != "hands") _stash.Pack.Add(with, 1);
+                var you = _stash.You;
+                var all = new List<Infected>();
+                for (int i = 0; i < against; i++)
+                {
+                    float t = (i - (against - 1) / 2f) * 0.5f;
+                    var (x, _, z) = WorldOrigin.ToWorld(here + _eye.Right.Rotated(Vector3.Up, t) * (4.5f + i % 2));
+                    var one = _horde.Put($"duel/{named++}", WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.05, z)); one.Face(here - one.GlobalPosition); all.Add(one);
+                }
+                int ticks = 0;
+                for (; ticks < 2400 && all.Any(i => i.Now != Infected.State.Dead) && you.Health > 1; ticks++)
+                {
+                    var next = all.Where(i => i.Now != Infected.State.Dead).OrderBy(i => (i.Now == Infected.State.Down ? 3 : 0) + i.GlobalPosition.DistanceTo(_you.GlobalPosition)).First();
+                    _aim = ((next.GlobalPosition - _you.GlobalPosition) with { Y = 0 }).Normalized();
+                    you.Tick(1 / 60f, 1); you.Health = MathF.Max(you.Health, 0.5f);       // (down to nothing counts as lost, without the falling)
+                    await Tick(1);
+                    if (_swing == null && _horde.InFront(1.3f).Count > 0) Strike();
+                }
+                int killed = all.Count(i => i.Now == Infected.State.Dead); dead += killed;
+                if (killed == against) { won++; left += you.Health; time += ticks / 60f; }
+            }
+            GD.Print($"[Duel] {with} against {against}: won {won} of 10, {dead / 10f:0.0} killed on average{(won > 0 ? $"; when won, {left / won:0} health left after {time / won:0} s" : "")}");
+        }
     }
 
     /// <summary>What a crowd costs: the same street with none, a dozen and thirty, all after you. Run it with nothing else running.</summary>

@@ -87,8 +87,9 @@ public partial class Main
             Key_(Key.I); await Frames(3); await Eat("water"); await Until(() => _using == null);
             Check("a bottle fills 45 and leaves a bottle", you.Water is > 65 and < 67.1f && _stash.Pack.Count("water") == 0 && _stash.Pack.Count("empty_bottle") == 1, $"water {you.Water:0.0}");
             await Eat("rice"); Check("dry rice: no", _using == null && _stash.Pack.Count("rice") == 1);
-            you.Health = 60; await Eat("bandage"); await Until(() => _using == null); await Until(() => you.Healing <= 0, 600);
-            Check("a bandage mends 15", you.Health is > 74.5f and < 76.5f, $"{you.Health:0.0}");
+            you.Health = 76; await Eat("bandage"); Check("no wound, no bandage", _using == null && _stash.Pack.Count("bandage") == 1);
+            you.Wounded(Part.LeftArm, Harm.Cut); await Eat("bandage"); await Until(() => _using == null);
+            Check("a bandage stops the blood", !you.Bleeding && _stash.Pack.Count("bandage") == 0); you.Wounds.Clear(); you.Health = 76;
             await Mouse(_pack.Middle(_stash.Pack, Find("kielbasa"))); await Picture(folder, "4_over_rotten");
             float was = you.Health, foodWas = you.Food; await Eat("kielbasa"); await Until(() => _using == null);
             Check("rotten kielbasa hurts and hardly fills", you.Health < was - 9 && you.Food - foodWas < 8, $"health {was:0} to {you.Health:0}, food {foodWas:0} to {you.Food:0}");

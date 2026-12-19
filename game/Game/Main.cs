@@ -25,6 +25,7 @@ namespace Mist;
 /// --water=folder (taps, boiling, a riverbank, a well),
 /// --infected=folder (what they notice, how they follow, fighting; with --crowd: what a crowd costs),
 /// --rules=folder (the settings file),
+/// --wounds=folder (wounds, bandages, infection, getting up again),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -66,7 +67,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -113,6 +114,7 @@ public partial class Main : Node
         // tests of other things are left in peace; the pictures and timings have them about, but come to no harm
         _horde = new Horde(_you, _rooms, _stash, _world) { Empty = _scripted && !_args.ContainsKey("shots"), Harmless = _args.ContainsKey("shots") };
         _horde.Hit += Caught;
+        _bodies.Horde = _horde;
         _night = new Night();
         foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
@@ -122,7 +124,7 @@ public partial class Main : Node
         _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
         _signs = new Signs(() => _stash.You);
         _words.AddChild(_signs);
-        _map.Crosses = () => _stash.Gone.Select(g => (g.X, g.Z, g.Cause, !_stash.Empty(_bodies.SpotOf(g))));
+        _map.Crosses = () => _stash.Gone.Select(g => (g.X, g.Z, g.Cause, !_stash.Empty(_bodies.SpotOf(g)), g.Walks));
         _words.AddChild(_map);
         _pack = new PackScreen(_stash, Reachable, Use);
         _words.AddChild(_pack);
@@ -138,6 +140,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
         else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
+        else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -211,16 +214,18 @@ public partial class Main : Node
         if (_you!.Down || _you.Climbing) return;
         if (_using != null || _swing != null) { Tell("One thing at a time."); return; }
         float length = _you.WithHands(clip, 3);
-        _using = new Job(what, clip, Math.Max(length, atLeast) / Rules.Hands, still, done) { Again = length };
+        _using = new Job(what, clip, Math.Max(length, atLeast) / (Rules.Hands * _stash.You.Arms), still, done) { Again = length };
         _you.Busy = true;
     }
 
     /// <summary>Eats, drinks or uses a thing; at the end of it the thing is gone.</summary>
-    private void Use(Inventory from, ItemStack what)
+    private void Use(Inventory from, ItemStack what) => Use(from, what, null);
+    private void Use(Inventory from, ItemStack what, Wound? on)
     {
         if (ItemDb.Get(what.Id) is not { } d || Body.Verb(d) is not { } verb) return;
-        if (_using == null && _stash.You.Refuse(d) is { } no) { Tell(no); return; }
-        Start(what.Id, verb switch { "eat" => "Eat", "drink" => "Drink", _ => "BandageArm" }, 0, () => _pack.Reaches(from), () => _stash.Use(from, what));
+        if (_using == null && _stash.You.Refuse(d, on) is { } no) { Tell(no); return; }
+        Start(what.Id, verb switch { "eat" => "Eat", "drink" => "Drink", _ => d.Id == "painkillers" ? "Drink" : (on ?? _stash.You.Needs(d.Id))?.At is Part.LeftLeg or Part.RightLeg ? "BandageLeg" : "BandageArm" },
+            verb == "use" && d.Id != "painkillers" ? 4 : 0, () => _pack.Reaches(from), () => _stash.Use(from, what, on));
     }
 
     private void StopUsing()
@@ -337,7 +342,7 @@ public partial class Main : Node
         switch (k.PhysicalKeycode)
         {
             case Key.M: _pack.Hide(); _map.Toggle(); break;
-            case Key.I: _pack.Show(null); break;
+            case Key.I or Key.H: _pack.Show(null); break;
             case Key.G: Water(); break;
             case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
             case Key.Space when _horde.InFront(Hands.Reach).Count > 0: Strike(shove: true); break;

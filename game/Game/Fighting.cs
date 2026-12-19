@@ -9,16 +9,18 @@ namespace Mist;
 /// right in front of you; one that's down gets the boot.</summary>
 public partial class Main
 {
+    /// <param name="Stagger">How long one that's hit reels (s): long enough for the next blow, or a slow weapon loses to bare hands.</param>
+    /// <param name="Heavy">It drives back whoever stands beside the one it hits.</param>
     /// <param name="Most">How many one swing can hit.</param>
-    public sealed record Arm(string Id, Rule Damage, float Reach, string Clip, float Speed, int Most = 1);
+    public sealed record Arm(string Id, Rule Damage, float Reach, string Clip, float Speed, float Stagger = 0.55f, bool Heavy = false, int Most = 1);
 
     /// <summary>The best first.</summary>
     private static readonly Arm[] Arms =
     {
-        new("axe", Rules.Axe, 1.6f, "SwordOverhead", 0.9f, 2), new("hammer", Rules.Hammer, 1.35f, "SwordOverhead", 1.2f), new("kitchen_knife", Rules.Knife, 1.2f, "FightCross", 0.9f),
-        new("saucepan", Rules.Saucepan, 1.35f, "SwordSlash", 1.1f), new("screwdriver", Rules.Screwdriver, 1.2f, "FightCross", 0.9f), new("scissors", Rules.Scissors, 1.15f, "FightCross", 0.9f),
+        new("axe", Rules.Axe, 1.6f, "SwordOverhead", 0.9f, 1.1f, true, 2), new("hammer", Rules.Hammer, 1.35f, "SwordOverhead", 1.2f, 1, true), new("kitchen_knife", Rules.Knife, 1.2f, "FightCross", 0.9f),
+        new("saucepan", Rules.Saucepan, 1.35f, "SwordSlash", 1.1f, 0.95f, true), new("screwdriver", Rules.Screwdriver, 1.2f, "FightCross", 0.9f), new("scissors", Rules.Scissors, 1.15f, "FightCross", 0.9f),
     };
-    private static readonly Arm Hands = new("", Rules.ShoveHurts, 1.3f, "PunchRightMid", 1, 2), Boot = new("boot", Rules.BootHurts, 1.4f, "KickRightLow", 1);
+    private static readonly Arm Hands = new("", Rules.ShoveHurts, 1.3f, "PunchRightMid", 1, Most: 2), Boot = new("boot", Rules.BootHurts, 1.4f, "KickRightLow", 1);
 
     private (Arm With, double Left, double At, bool Done)? _swing;
     private readonly Random _luck = new();
@@ -33,7 +35,8 @@ public partial class Main
         var arm = front.Count > 0 && front.All(i => i.Now == Infected.State.Down) ? Boot : shove ? Hands : BestArm;
         float length = arm == Boot ? _you.Act(arm.Clip) : _you.WithHands(arm.Clip);
         if (length <= 0) length = 1;
-        _swing = (arm, length / arm.Speed * 0.9, length / arm.Speed * 0.5, false);
+        float slow = 1 / (arm.Speed * MathF.Sqrt(arm == Boot ? _stash.You.Legs : _stash.You.Arms));
+        _swing = (arm, length * slow * 0.9, length * slow * 0.5, false);
         _you.Busy = true;
     }
 
@@ -47,7 +50,10 @@ public partial class Main
             bool hands = s.With == Hands;
             var hit = _horde.InFront(s.With.Reach).Where(i => (s.With == Boot) == (i.Now == Infected.State.Down)).Take(Rules.Several.On ? s.With.Most : 1).ToList();
             foreach (var i in hit)
-                if (i.Take(s.With.Damage, _you!.GlobalPosition, hands ? 4.2f : 2.6f, _luck.NextDouble() < (hands ? Rules.ShoveFalls : Rules.BlowFalls))) _stash.Kill(i.Key);
+                if (i.Take(s.With.Damage * (0.5f + 0.5f * _stash.You.Arms), _you!.GlobalPosition, hands ? 4.2f : 2.6f, s.With.Stagger, _luck.NextDouble() < (hands ? Rules.ShoveFalls : Rules.BlowFalls))) { if (i.WasYou) _horde.Report(i, down: true); else _stash.Kill(i.Key); }
+            // (measured with --duels: without this and the longer stagger, a hammer against four was worse than bare hands)
+            if (s.With.Heavy && hit.Count > 0 && Rules.Several.On)
+                foreach (var next in _horde.InFront(s.With.Reach).Where(i => !hit.Contains(i) && i.Now != Infected.State.Down).Take(1)) next.Take(0, _you!.GlobalPosition, 2.6f, s.With.Stagger, false);
             if (hit.Count > 0) _horde.Noise(_you!.GlobalPosition, hands ? 5 : 9);
         }
         _swing = s.Left > 0 && !_you!.Down ? s : null;
@@ -59,7 +65,8 @@ public partial class Main
     {
         if (_you!.Down || _you.Climbing) return;
         StopUsing();
-        _stash.You.Hit(Mathf.Lerp(Rules.HitLeast, Rules.HitMost, _luck.NextSingle()));
+        bool behind = _you.Facing.Dot(((by.GlobalPosition - _you.GlobalPosition) with { Y = 0 }).Normalized()) < -0.3f;
+        if (_stash.You.Struck(_luck, behind, Mathf.Lerp(Rules.HitLeast, Rules.HitMost, _luck.NextSingle())) is { Length: > 0 } wound) Tell(wound);
         _signs.Flash();
         if (_swing == null) _you.WithHands("HitTorsoFront");
     }
