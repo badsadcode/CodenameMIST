@@ -129,6 +129,16 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   a heavy one; being out of breath is meant to limit it.
 - **D51, 19 Dec 2026. The signs are called badoodles** (Tom). What's needed is in `docs/ART_SPEC.md`; one dropped into `game/UI/Badoodles/`
   under its name is used at once, the borrowed icon until then.
+- **D52, 19 Dec 2026. How you feel** (Tom: "Start on that"): breath, tiredness, load, fear, cold, hot and wet, each with a cause, a
+  cost and a cure. Measured: a sprint lasts 40 s (26 with 11 kilos), breath is back in 45 s (113 worn out), tired after 37 minutes
+  awake, asleep on your feet after 54. At -10 degrees you die of cold in 41 minutes outside; at the normal 7 you don't.
+- **D53, 19 Dec 2026. Sleeping** in a bed or on a sofa (Z): a night is 20 minutes of the world's clock in 12 seconds. Hunger, wounds and
+  the illness go on. Anybody after you wakes you, and so does any key. `sleep_needed` switches it off, for servers.
+- **D54, 19 Dec 2026. The air is one number** (`degrees_outdoors`) until there is weather, and everybody's clothes are worth 12 degrees
+  until clothes can be changed. Getting wet only happens in rivers and lakes.
+- **D55, 19 Dec 2026. Breath balances the weapons**: four at once, ten fights each, leave 68 health and 43 breath with an axe, 86 and 35
+  with a hammer, 53 and 67 with a knife. Enough for four, not for the next four. Bare hands win six of ten.
+- **D56, 19 Dec 2026. Spark's interface art is in** (the second of two sets: it reads better small): badoodles, body, frames, map crosses.
 
 ## Open
 

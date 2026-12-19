@@ -1,5 +1,8 @@
 # Badoodles and interface art: what we need
 
+**19 December 2026: all of it is drawn, by Spark with OpenAI ImageGen, and in the game** (badoodles, body, frames). This page says what is
+what, for changes and additions. Not used yet: the "later" badoodles.
+
 Badoodles are the small signs at the right edge of the screen. They appear only when something is wrong and get redder as it gets worse.
 
 ## Badoodles
@@ -25,7 +28,7 @@ Badoodles are the small signs at the right edge of the screen. They appear only 
 
 `health`, `water` and `food` are also used for the small bars in the backpack.
 
-### Next (step 3 of the survival plan)
+### Also in the game
 
 | File | Means | Idea |
 |---|---|---|

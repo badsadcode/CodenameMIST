@@ -294,7 +294,7 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived, You.CaughtAt, You.EndsAt, You.Painless],
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived, You.CaughtAt, You.EndsAt, You.Painless, You.Breath, You.Rest, You.Fear, You.Wet, You.Warm, You.Kills],
                 Wounds = You.Wounds.Select(w => new object[] { w.At.ToString(), w.Kind.ToString(), w.Open, w.Blood, w.Dirt, w.Bandage, w.Worn }).ToList(), Pack = Write(Pack), Killed = _killed, Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
@@ -318,6 +318,7 @@ public sealed class Stash
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
             if (y.ValueKind == JsonValueKind.Array && y.GetArrayLength() >= 8) { You.CaughtAt = y[5].GetDouble(); You.EndsAt = y[6].GetDouble(); You.Painless = y[7].GetSingle(); }
+            if (y.ValueKind == JsonValueKind.Array && y.GetArrayLength() >= 14) { You.Breath = y[8].GetSingle(); You.Rest = y[9].GetSingle(); You.Fear = y[10].GetSingle(); You.Wet = y[11].GetSingle(); You.Warm = y[12].GetSingle(); You.Kills = y[13].GetInt32(); }
             if (doc.RootElement.TryGetProperty("Wounds", out var wounds))
                 foreach (var w in wounds.EnumerateArray())
                     if (Enum.TryParse<Part>(w[0].GetString(), out var part) && Enum.TryParse<Harm>(w[1].GetString(), out var harm))

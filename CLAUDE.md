@@ -35,6 +35,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Wounds.cs` (half of `Body`: wounds, bandages, the illness), `WoundsPanel.cs` (half of `PackScreen`: H). Those before you who rise
   are `Infected` with a `gone/` key; the stash's `Gone` says whether they lie, walk or are down for good. Check: `-- --wounds=<folder>`.
 - Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.
+- `State.cs` (a third of `Body`: breath, sleep, load, fear, warmth, wet), `Sleeping.cs` (half of `Main`: Z). Check: `-- --state=<folder>`.
+  `Art.cs` draws the interface's pictures (`game/UI/`).
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

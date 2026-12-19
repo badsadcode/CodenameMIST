@@ -211,7 +211,7 @@ public sealed partial class PolandMap : Control
         {
             var p = OnScreen(g.X, g.Z);
             var ink = new Color(Paper, g.Left ? 1 : 0.45f);
-            foreach (var (c1, w) in new[] { (Dark, 7f), (ink, 2.5f) }) { DrawLine(p - new Vector2(0, 10), p + new Vector2(0, 11), c1, w); DrawLine(p + new Vector2(-6, -4), p + new Vector2(6, -4), c1, w); }
+            foreach (var (c1, o) in new[] { (Dark, new Vector2(1, 2)), (ink, Vector2.Zero) }) DrawTextureRect(Art.Picture("Frames/cross"), new Rect2(p - new Vector2(20, 26) + o, new Vector2(40, 40)), false, c1);
             if (_scale < 30) Say(font, p + new Vector2(12, 5), $"{Body.Fate(g.What)}{(g.Up ? ", and got up again" : g.Left ? "" : ", nothing left")}", 13, ink);
         }
 

@@ -249,6 +249,25 @@ public sealed partial class Horde : Node3D
         return push.LimitLength(1.5f);
     }
 
+    /// <summary>Is anybody after you within so many metres?</summary>
+    public bool Hunted(float within) => _all.Any(i => i.Now == Infected.State.Chase && i.GlobalPosition.DistanceTo(You.GlobalPosition) < within);
+
+    /// <summary>How frightening it is here: those after you, the nearer the worse, and those you see. Your own old face counts double.</summary>
+    public float Threat()
+    {
+        float sum = 0;
+        foreach (var i in _all)
+        {
+            if (i.Now is Infected.State.Dead or Infected.State.Down || !i.Visible) continue;
+            var to = i.GlobalPosition - You.GlobalPosition;
+            float d = to.Length(), fright = 0;
+            if (i.Now == Infected.State.Chase && d < 18) fright = 0.4f * (1 - d / 22);
+            else if (d < 11 && to.Dot(You.Facing) > 0 && i.Clear(You.GlobalPosition + Vector3.Up * 1.4f, i.GlobalPosition + Vector3.Up * 1.4f, You.Through)) fright = 0.2f * (1 - d / 14);
+            sum += i.WasYou ? fright * 2 : fright;
+        }
+        return MathF.Min(1, sum);
+    }
+
     public void Caught(Infected by) { if (!Harmless) Hit?.Invoke(by); }
 
     /// <summary>Those you could hit now: near enough, in front of you, not behind a wall; the nearest first.</summary>

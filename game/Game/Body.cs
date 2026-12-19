@@ -26,9 +26,9 @@ public sealed partial class Body
     /// <summary>What did it: "You died of ...".</summary>
     public string Cause => _cause != "" ? _cause : Water <= 0 ? "thirst" : "hunger";
 
-    public bool CanSprint => Water > 15 && Food > 8 && Health > 25 && Legs > 0.85f && Fever < 0.6f;
+    public bool CanSprint => Water > 15 && Food > 8 && Health > 25 && Legs > 0.85f && Fever < 0.6f && Ready;
     /// <summary>How much of your usual pace is left.</summary>
-    public float Strength => (Rules.Weakest + (1 - Rules.Weakest) * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1) * Legs * (1 - 0.2f * Pain);
+    public float Strength => (Rules.Weakest + (1 - Rules.Weakest) * Math.Clamp(Health / 50, 0, 1)) * (Food <= 0 || Water <= 0 ? 0.9f : 1) * Legs * (1 - 0.2f * Pain) * Going;
 
     public static float Effort(float speed) => speed < 0.4f ? 1 : speed > (Rules.Jog + Rules.Sprint) / 2 ? Rules.EffortSprint : speed > (Rules.Walk + Rules.Jog) / 2 ? Rules.EffortJog : Rules.EffortWalk;
 

@@ -66,10 +66,26 @@ public static class Rules
 
     public static readonly Rule Hands = Number("hands", 1, 0.1f, 25, "How fast you do things: eat, drink, fill, boil, search (times the normal; 2: twice as fast).");
 
+    private static readonly bool _breath = Group("breath", "Getting out of breath, and sleep");
+    public static readonly Rule SprintSeconds = Number("sprint_seconds", 45, 1, 100000, "How long you can sprint, fresh and with a light backpack.");
+    public static readonly Rule JogSeconds = Number("jog_seconds", 240, 1, 100000, "How long you can jog.");
+    public static readonly Rule RecoverSeconds = Number("recover_seconds", 50, 1, 100000, "How long until you have your breath back, standing still and rested.");
+    public static readonly Rule BlowsTire = Number("blows_tire", 1, 0, 10, "How much breath blows take (times the normal: 9 of 100 for an axe, 6 for a hammer, 3 for a knife).");
+    public static readonly Rule SleepNeeded = YesNo("sleep_needed", true, "Whether you have to sleep. Several people on one server may not want to.");
+    public static readonly Rule AwakeMinutes = Number("awake_minutes", 60, 1, 100000, "Minutes from rested to asleep on your feet.");
+    public static readonly Rule NightMinutes = Number("night_minutes", 20, 1, 10000, "Minutes of sleep from that to rested. They pass in a few seconds, but not for your stomach.");
+
+    private static readonly bool _feelings = Group("feelings", "Fear and weather");
+    public static readonly Rule Fright = Number("fear", 1, 0, 10, "How frightening the infected are (times the normal). It makes you clumsy and weak. 0: not at all.");
+    public static readonly Rule Outdoors = Number("degrees_outdoors", 7, -50, 50, "How warm the air is. You have about 12 degrees' worth of clothes on and are comfortable between 15 and 30.");
+    public static readonly Rule IndoorsWarmer = Number("degrees_warmer_indoors", 8, 0, 50, "How much warmer it is in a building.");
+    public static readonly Rule ColdHurts = Number("cold_hurts", 1, 0, 10, "How fast real cold takes your health (times the normal).");
+
     private static readonly bool _backpack = Group("backpack", "What you can carry");
     public static readonly Rule PackCols = Number("squares_across", 8, 3, 20, "Squares across (whole numbers).");
     public static readonly Rule PackRows = Number("squares_down", 6, 3, 14, "Squares down (whole numbers).");
     public static readonly Rule PackHolds = Number("kilos", 14, 1, 1000, "How many kilos it holds.");
+    public static readonly Rule LightUpTo = Number("light_up_to", 8, 0, 1000, "Up to how many kilos you don't notice it. Above, it slows you and takes your breath.");
     public static readonly Rule LookTime = Number("search_seconds", 1.1f, 0, 60, "How long the first look into a piece of furniture takes.");
 
     private static readonly bool _loot = Group("loot", "What there is to find. Furniture that was already opened keeps what's in it");

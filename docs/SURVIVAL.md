@@ -32,7 +32,7 @@ Tom showed the settings of the Zomboid server he runs. What they say about the g
 ## Proposed order
 1. ~~The settings file~~ (done)
 2. ~~Wounds and infection, and getting up again~~ (done: D46 to D49)
-3. **The state you're in**: tired, out of breath, carrying too much, afraid, ill, cold.
+3. ~~The state you're in~~ (done: D52 to D55; weather, and clothes that keep you warm or dry, are still to come)
 4. **Skills**, learnt by doing and from books, each with its own speed.
 5. **Who you are**: occupations and traits, good ones bought with bad ones, at the start.
 6. **Living there**: locks and alarms, cooking, carpentry and barricades, farming, fishing, electricity, cars.

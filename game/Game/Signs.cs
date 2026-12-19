@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BalticDrive.Items;
 using Godot;
 
@@ -13,10 +14,11 @@ public sealed partial class Signs : Control
 {
     private static readonly Color Paper = new(0.90f, 0.93f, 0.84f);
     private static readonly Color[] Bad = { Paper, new(0.86f, 0.88f, 0.70f), new(0.97f, 0.80f, 0.38f), new(0.98f, 0.56f, 0.26f), new(0.96f, 0.30f, 0.22f) };
-    private static readonly Dictionary<string, Texture2D> _icons = new();
     private readonly Func<Body> _you;
-    private readonly int[] _level = new int[5];
-    private readonly double[] _told = new double[5];
+    private readonly int[] _level = new int[12];
+    private readonly double[] _told = new double[12];
+    /// <summary>How rested you are while you sleep; null when awake.</summary>
+    public float? Asleep;
     private double _now, _saidFor, _dark;
     private bool _drawn;
     private string _said = "";
@@ -29,19 +31,17 @@ public sealed partial class Signs : Control
     public Signs(Func<Body> you) { _you = you; Name = "Signs"; }
     public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
 
-    private static readonly Dictionary<string, Texture2D?> _own = new();
-
-    /// <summary>Our own badoodle (docs/ART_SPEC.md), the one for this level if there is one; null until it's drawn.</summary>
-    private static Texture2D? Own(string name, int level = 0)
+    /// <summary>Every badoodle and how bad it is, the most urgent first.</summary>
+    private static (string Icon, (int Level, string Word) State)[] All(Body b) => new[]
     {
-        string key = $"{name}_{level}";
-        if (_own.TryGetValue(key, out var have)) return have;
-        foreach (string file in new[] { key, name })
-            if (ResourceLoader.Exists($"res://UI/Badoodles/{file}.png")) return _own[key] = ResourceLoader.Load<Texture2D>($"res://UI/Badoodles/{file}.png");
-        return _own[key] = null;
-    }
+        b.Bleeding ? ("bleeding", (Math.Max(3, Body.Hurt(b.Health).Level), "Bleeding")) : ("health", Body.Hurt(b.Health)),
+        ("pain", Body.Hurting(b.Pain)), ("fever", Body.Feverish(b.Fever)), ("fear", b.Afraid), ("breath", b.Winded),
+        ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)), ("tired", b.Drowsy), ("cold", b.Chilled), ("hot", b.Heated), ("wet", b.Soaked), ("load", b.Loaded),
+    };
 
-    public static Texture2D Icon(string name) => Own(name) ?? (_icons.TryGetValue(name, out var t) ? t : _icons[name] = ResourceLoader.Load<Texture2D>($"res://Assets/UI/bar_icons/icon_{name}.png"));
+    /// <summary>A badoodle, the one drawn for this level if there is one (docs/ART_SPEC.md).</summary>
+    private static Texture2D Badoodle(string name, int level) => Art.Picture("Badoodles/" + (ResourceLoader.Exists($"res://UI/Badoodles/{name}_{level}.png") ? $"{name}_{level}" : name));
+    public static Texture2D Icon(string name) => Art.Picture("Badoodles/" + name);
 
     /// <summary>Red at the edges: you were hit.</summary>
     public void Flash() => _hurt = 1;
@@ -55,7 +55,7 @@ public sealed partial class Signs : Control
         _now += delta; _saidFor -= delta; _hurt = Math.Max(0, _hurt - delta * 2.2);
         _dark = Over != null ? Math.Min(1, _dark + delta / 2.5) : 0;
         var b = _you();
-        bool any = _hurt > 0 || Over != null || Doing != null || _saidFor > 0 || b.Wounds.Count + Body.Hurt(b.Health).Level + Body.Feverish(b.Fever).Level + Body.Thirsty(b.Water).Level + Body.Hungry(b.Food).Level > 0;
+        bool any = _hurt > 0 || Over != null || Doing != null || Asleep != null || _saidFor > 0 || All(b).Any(s => s.State.Level > 0);
         if (any || _drawn) QueueRedraw();       // (once more after the last of it, to wipe it)
         _drawn = any;
     }
@@ -81,29 +81,31 @@ public sealed partial class Signs : Control
         }
         if (_hurt > 0)
             for (int i = 0; i < 12; i++) DrawRect(new Rect2(Vector2.Zero, Size).Grow(-i * 9), new Color(0.75f, 0.08f, 0.05f, (float)_hurt * 0.4f * (1 - i / 12f)), false, 9);
-        var signs = new[] { ("health", b.Bleeding ? (Math.Max(3, Body.Hurt(b.Health).Level), "Bleeding") : Body.Hurt(b.Health)), ("pain", Body.Hurting(b.Pain)), ("temperature", Body.Feverish(b.Fever)), ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)) };
-        float y = Size.Y * 0.22f;
+        if (Asleep is { } rest)
+        {
+            DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.01f, 0.02f, 0.03f, 0.93f));
+            var mid = Size / 2;
+            DrawTextureRect(Art.Picture("Badoodles/tired"), new Rect2(mid - new Vector2(32, 96), new Vector2(64, 64)), false, Paper);
+            this.Frame("bar", new Rect2(mid - new Vector2(120, 8), new Vector2(240, 16)));
+            this.Frame("bar_fill", new Rect2(mid - new Vector2(117, 5), new Vector2(MathF.Max(8, 234 * rest / 100), 10)), Paper);
+            Line("Asleep. Any key wakes you.", mid.Y + 46, 18, new Color(Paper, 0.8f));
+            return;
+        }
+        var signs = All(b);
+        float y = Size.Y * 0.13f;
         for (int i = 0; i < signs.Length; i++)
         {
             var (icon, (level, word)) = signs[i];
             if (level > _level[i]) _told[i] = _now + 6;       // worse: say it in words for a while
             _level[i] = level;
             if (level == 0) continue;
-            float beat = level >= 3 ? 0.72f + 0.28f * (float)Math.Sin(_now * (level == 4 ? 6 : 3)) : 1;
+            float beat = level >= 3 ? 0.78f + 0.22f * (float)Math.Sin(_now * (level == 4 ? 6 : 3)) : 1;
             var c = new Color(Bad[level], beat);
-            var box = new Rect2(Size.X - 64, y, 46, 46);
-            DrawRect(box, new Color(0.035f, 0.06f, 0.05f, 0.8f)); DrawRect(box, c, false, level >= 3 ? 2.5f : 1.5f);
-            string mine = icon == "temperature" ? "fever" : icon == "health" && b.Bleeding ? "bleeding" : icon;
-            if (Own(mine, level) is { } own) DrawTextureRect(own, box.Grow(-8), false, c);
-            else if (icon != "pain") DrawTextureRect(Icon(icon), box.Grow(-8), false, c);
-            else       // (there's no picture for it: a bolt)
-            {
-                var o = box.Position;
-                DrawColoredPolygon(new[] { o + new Vector2(27, 8), o + new Vector2(14, 25), o + new Vector2(22, 25) }, c);
-                DrawColoredPolygon(new[] { o + new Vector2(19, 38), o + new Vector2(32, 21), o + new Vector2(24, 21) }, c);
-            }
-            if (level >= 3 || _now < _told[i]) Line(word, y + 30, 17, Bad[level], HorizontalAlignment.Right, 76);
-            y += 56;
+            var box = new Rect2(Size.X - 66, y, 50, 50);
+            this.Frame("sign", box, new Color(c * 0.9f, 0.95f));
+            DrawTextureRect(Badoodle(icon, level), box.Grow(-9), false, c);
+            if (level >= 3 || _now < _told[i]) Line(word, y + 32, 17, Bad[level], HorizontalAlignment.Right, 78);
+            y += 55;
         }
         if (Doing is { } d)
         {

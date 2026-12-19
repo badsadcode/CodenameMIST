@@ -110,7 +110,7 @@ public sealed partial class PackScreen : Control
     }
     private static Vector2 Corner(Rect2 box) => box.Position + new Vector2(Pad, Head);
     private Rect2 AllButton => new(ThereBox.End - new Vector2(Pad + 110, ThereBox.Size.Y - 12), new Vector2(110, 30));
-    private Rect2 Tab(int i) => new(ThereBox.Position + new Vector2(0, -38 - 34 * i), new Vector2(ThereBox.Size.X, 32));
+    private Rect2 Tab(int i) => new(ThereBox.Position + new Vector2(0, -44 - 42 * i), new Vector2(ThereBox.Size.X, 40));
 
     /// <summary>The middle of a pile on the screen, for the self-test's mouse.</summary>
     public Vector2 Middle(Inventory inv, int index)
@@ -227,8 +227,7 @@ public sealed partial class PackScreen : Control
         {
             var r = Tab(i); var s = _spots[i];
             bool on = s.Key == _at;
-            DrawRect(r, on ? new Color(0.14f, 0.2f, 0.16f, 0.96f) : Back);
-            if (on) DrawRect(r, Accent, false, 1.5f);
+            this.Frame(on || r.HasPoint(_mouse) ? "tab_on" : "tab", r);
             DrawString(font, r.Position + new Vector2(12, 22), Cap(Stash.NameOf(s.Furniture)), HorizontalAlignment.Left, r.Size.X - 120, 15, on ? Accent : Paper);
             string state = !_stash.Searched(s) ? "not searched" : _stash.Empty(s) ? "empty" : "";
             DrawString(font, r.Position + new Vector2(r.Size.X - 112, 22), state, HorizontalAlignment.Right, 100, 13, new Color(Paper, 0.6f));
@@ -242,15 +241,15 @@ public sealed partial class PackScreen : Control
                 if (!t.IsEmpty)
                 {
                     bool over = AllButton.HasPoint(_mouse);
-                    DrawRect(AllButton, over ? Accent : Slot); DrawRect(AllButton, Accent, false, 1.5f);
-                    DrawString(font, AllButton.Position + new Vector2(0, 21), "Take all", HorizontalAlignment.Center, AllButton.Size.X, 15, over ? Colors.Black : Accent);
+                    this.Frame(over ? _down ? "button_down" : "button_over" : "button", AllButton);
+                    DrawString(font, AllButton.Position + new Vector2(0, 21), "Take all", HorizontalAlignment.Center, AllButton.Size.X, 15, over ? Accent : Paper);
                 }
             }
             else
             {
                 var bar = new Rect2(Corner(ThereBox) + new Vector2(0, 40), new Vector2(ThereBox.Size.X - Pad * 2, 10));
                 DrawString(font, bar.Position + new Vector2(0, -14), "Looking through it...", HorizontalAlignment.Left, -1, 17, Paper);
-                DrawRect(bar, Slot); DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X * Math.Clamp(1 - _looking / LookTime, 0, 1), bar.Size.Y)), Accent);
+                this.Frame("bar", bar.Grow(3)); this.Frame("bar_fill", new Rect2(bar.Position, new Vector2(MathF.Max(8, bar.Size.X * Math.Clamp(1 - _looking / LookTime, 0, 1)), bar.Size.Y)), Accent);
             }
         }
         if (_hand is { } h)
@@ -290,9 +289,9 @@ public sealed partial class PackScreen : Control
             DrawTextureRect(Signs.Icon(icon), new Rect2(at, new Vector2(22, 22)), false, c);
             var bar = new Rect2(at + new Vector2(28, 7), new Vector2(w - 28, 9));
             Rect2 Part(float from, float to) => new(bar.Position + new Vector2(bar.Size.X * Math.Clamp(from, 0, 100) / 100, 0), new Vector2(bar.Size.X * (Math.Clamp(to, 0, 100) - Math.Clamp(from, 0, 100)) / 100, bar.Size.Y));
-            DrawRect(bar, Slot);
-            DrawRect(Part(0, have), c);
-            if (more > 0) DrawRect(Part(have, have + more), new Color(Accent, 0.55f));
+            this.Frame("bar", bar.Grow(3));
+            if (more > 0) this.Frame("bar_fill", Part(0, have + more), new Color(Accent, 0.6f));
+            if (have > 4) this.Frame("bar_fill", Part(0, have), c); else DrawRect(Part(0, have), c);
             if (more < 0) DrawRect(Part(have + more, have), new Color(0.96f, 0.30f, 0.22f));
         }
     }
@@ -301,7 +300,7 @@ public sealed partial class PackScreen : Control
 
     private void Panel(Rect2 r, string title, string right, Font font)
     {
-        DrawRect(r, Back); DrawRect(r, Edge, false, 2);
+        this.Frame("panel", r);
         DrawString(font, r.Position + new Vector2(Pad, 38), title, HorizontalAlignment.Left, -1, 22, Paper);
         if (right != "") DrawString(font, r.Position + new Vector2(0, 38), right, HorizontalAlignment.Right, r.Size.X - Pad, 16, _stash.Pack.Weight > Stash.PackHolds * 0.9f ? new Color(0.98f, 0.62f, 0.35f) : new Color(Paper, 0.75f));
     }
@@ -309,7 +308,7 @@ public sealed partial class PackScreen : Control
     private void DrawGrid(Inventory inv, Vector2 corner, Font font)
     {
         for (int y = 0; y < Math.Max(inv.Rows, inv.Deep); y++)
-            for (int x = 0; x < inv.Cols; x++) DrawRect(new Rect2(corner + new Vector2(x, y) * Cell, Vector2.One * Cell).Grow(-1), Slot);
+            for (int x = 0; x < inv.Cols; x++) DrawTextureRect(Art.Picture("Frames/slot"), new Rect2(corner + new Vector2(x, y) * Cell, Vector2.One * Cell), false);
         for (int i = 0; i < inv.Stacks.Count; i++)
         {
             var s = inv.Stacks[i]; var (w, h) = Inventory.Size(s);
@@ -322,9 +321,9 @@ public sealed partial class PackScreen : Control
     {
         var d = ItemDb.Get(s.Id);
         int stage = Freshness.Stage(s);
-        var box = r.Grow(-2);
-        DrawRect(box, new Color(0.17f, 0.22f, 0.18f, alpha));
-        DrawRect(box, new Color(ItemIcons.Of(d?.Category), 0.7f * alpha), false, 1.5f);
+        var box = r.Grow(-1);
+        this.Frame(r.HasPoint(_mouse) ? "slot_over" : "slot", box, new Color(1.25f, 1.3f, 1.25f, alpha));
+        DrawRect(box.Grow(-3), new Color(ItemIcons.Of(d?.Category), 0.16f * alpha));
         if (ItemIcons.Get(s.Id) is { } icon)
         {
             var (w, h) = Inventory.Size(s.Id, false);

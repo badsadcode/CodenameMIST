@@ -12,12 +12,11 @@ public sealed partial class PackScreen
     private const float Wide = 360, Row = 58;
     private static readonly Color Blood = new(0.92f, 0.26f, 0.2f), Sore = new(0.97f, 0.72f, 0.38f), Sick = new(0.72f, 0.85f, 0.36f);
 
-    /// <summary>The figure, seen from the front (its left is on your right), in squares of 8 pixels.</summary>
-    private static readonly (Part P, Rect2 R)[] Doll =
+    /// <summary>The figure from the front and from behind (UI/Body): a picture to each part, all laid over each other.</summary>
+    private static string Picture(Part p) => "Body/" + p switch
     {
-        (Part.Head, new(4, 0, 4, 4)), (Part.Neck, new(5, 4, 2, 1)), (Part.Chest, new(3, 5, 6, 4)), (Part.Belly, new(3.5f, 9, 5, 3)),
-        (Part.RightArm, new(0.8f, 5, 2, 5)), (Part.RightHand, new(0.8f, 10.2f, 2, 1.8f)), (Part.LeftArm, new(9.2f, 5, 2, 5)), (Part.LeftHand, new(9.2f, 10.2f, 2, 1.8f)),
-        (Part.RightLeg, new(3.4f, 12.2f, 2.4f, 7)), (Part.LeftLeg, new(6.2f, 12.2f, 2.4f, 7)), (Part.Back, new(12.2f, 5, 1.6f, 7)),
+        Part.LeftArm => "left_arm", Part.RightArm => "right_arm", Part.LeftHand => "left_hand", Part.RightHand => "right_hand", Part.LeftLeg => "left_leg", Part.RightLeg => "right_leg",
+        _ => p.ToString().ToLowerInvariant(),
     };
 
     private Rect2 WoundBox => new(PackBox.Position - new Vector2(Wide + 12, 0), new Vector2(Wide, MathF.Max(250, 84 + 170 + Math.Min(5, _stash.You.Wounds.Count) * Row)));
@@ -48,40 +47,42 @@ public sealed partial class PackScreen
     private void DrawWounds(Font font)
     {
         var you = _stash.You;
-        if (you.Wounds.Count == 0 && you.Fever < 0.25f) return;
         Panel(WoundBox, "You", "", font);
-        const float s = 8;
-        var at = WoundBox.Position + new Vector2(24, 62);
-        foreach (var (part, r) in Doll)
+        var at = WoundBox.Position + new Vector2(14, 66);
+        DrawTextureRect(Art.Picture("Body/back_outline"), new Rect2(at + new Vector2(78, 0), new Vector2(80, 160)), false, new Color(0.5f, 0.58f, 0.5f, 0.6f));
+        foreach (var part in Enum.GetValues<Part>())
         {
             var here = you.Wounds.Where(w => w.At == part).ToList();
-            if (part == Part.Back && here.Count == 0) continue;
-            var box = new Rect2(at + r.Position * s, r.Size * s);
-            var c = here.Count == 0 ? new Color(0.35f, 0.42f, 0.36f) : here.Any(w => w.Bleeds) ? Blood : here.Any(w => w.Festers) ? Sick : here.Any(w => w.Bandage == "") ? Sore : new Color(0.86f, 0.84f, 0.76f);
+            var c = here.Count == 0 ? new Color(0.42f, 0.5f, 0.43f) : here.Any(w => w.Bleeds) ? Blood : here.Any(w => w.Festers) ? Sick : here.Any(w => w.Bandage == "") ? Sore : new Color(0.86f, 0.84f, 0.76f);
             if (here.Any(w => w.Bleeds)) c.A = 0.7f + 0.3f * MathF.Sin(Time.GetTicksMsec() / 160f);
-            DrawRect(box, c);
+            DrawTextureRect(Art.Picture(Picture(part)), new Rect2(at + new Vector2(part == Part.Back ? 78 : 0, 0), new Vector2(80, 160)), false, c);
         }
         // how it all feels, beside the figure
         float y = 74;
-        void Feel(string words, Color c) { if (words == "") return; DrawString(font, WoundBox.Position + new Vector2(160, y), words, HorizontalAlignment.Left, Wide - 170, 17, c); y += 26; }
+        void Feel(string words, Color c) { if (words == "") return; DrawString(font, WoundBox.Position + new Vector2(184, y), words, HorizontalAlignment.Left, Wide - 194, 16, c); y += 23; }
         Feel(you.Bleeding ? "Bleeding" : "", Blood);
         Feel(Body.Hurting(you.Pain).Word, Sore);
         Feel(Body.Feverish(you.Fever).Word, Sick);
         Feel(you.Painless > 0 ? "The painkillers help" : "", Paper);
+        Feel(you.Afraid.Word, Sore);
+        Feel(you.Winded.Word, Paper);
+        Feel(you.Drowsy.Word, Paper);
+        Feel(you.Chilled.Word != "" ? you.Chilled.Word : you.Heated.Word, Paper);
         Feel(you.Legs < 0.9f ? "Hard to walk" : "", Paper);
         Feel(you.Arms < 0.9f ? "Clumsy hands" : "", Paper);
+        if (y == 74) Feel("You feel fine", Paper);
         var all = Shown;
         for (int i = 0; i < all.Count; i++)
         {
             var w = all[i]; var r = WoundRow(i);
-            DrawRect(r, Slot);
+            this.Frame("slot", r);
             string name = Wound.Name(w.At);
             DrawString(font, r.Position + new Vector2(10, 21), $"{Cap(name)}: {w.Name()}", HorizontalAlignment.Left, r.Size.X - 130, 15, Paper);
             DrawString(font, r.Position + new Vector2(10, 41), Cap(w.Looks()), HorizontalAlignment.Left, r.Size.X - 130, 14, w.Bleeds ? Blood : w.Festers ? Sick : w.Bandage == "" || w.BandageDirty ? Sore : new Color(Paper, 0.7f));
             if (BestFor(w) is not { } cure) continue;
             var b = CureButton(i); bool over = b.HasPoint(_mouse);
-            DrawRect(b, over ? Accent : Back); DrawRect(b, Accent, false, 1.5f);
-            DrawString(font, b.Position + new Vector2(0, 21), cure.Says, HorizontalAlignment.Center, b.Size.X, 14, over ? Colors.Black : Accent);
+            this.Frame(over ? _down ? "button_down" : "button_over" : "button", b);
+            DrawString(font, b.Position + new Vector2(0, 21), cure.Says, HorizontalAlignment.Center, b.Size.X, 14, over ? Accent : Paper);
         }
         if (you.Wounds.Count > all.Count) DrawString(font, WoundBox.End - new Vector2(Wide - 14, -18), $"and {you.Wounds.Count - all.Count} more", HorizontalAlignment.Left, -1, 14, Paper);
     }

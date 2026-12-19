@@ -232,10 +232,10 @@ public partial class Main
         var here = _you!.GlobalPosition; int named = 0;
         foreach (int against in new[] { 2, 4 })
         {
-            int won = 0, dead = 0; float left = 0, time = 0;
+            int won = 0, dead = 0; float left = 0, time = 0, breath = 0;
             for (int round = 0; round < 10; round++)
             {
-                _horde.Jump(); _stash.SomebodyElse(); _you.Position = here; _march = Vector3.Zero;
+                _horde.Jump(); _stash.SomebodyElse(); _you.Rise(); _signs.Over = null; _you.Position = here; _march = Vector3.Zero;
                 if (with != "hands") _stash.Pack.Add(with, 1);
                 var you = _stash.You;
                 var all = new List<Infected>();
@@ -250,14 +250,15 @@ public partial class Main
                 {
                     var next = all.Where(i => i.Now != Infected.State.Dead).OrderBy(i => (i.Now == Infected.State.Down ? 3 : 0) + i.GlobalPosition.DistanceTo(_you.GlobalPosition)).First();
                     _aim = ((next.GlobalPosition - _you.GlobalPosition) with { Y = 0 }).Normalized();
-                    you.Tick(1 / 60f, 1); you.Health = MathF.Max(you.Health, 0.5f);       // (down to nothing counts as lost, without the falling)
+                    if (_you.Down) break;
                     await Tick(1);
                     if (_swing == null && _horde.InFront(1.3f).Count > 0) Strike();
                 }
                 int killed = all.Count(i => i.Now == Infected.State.Dead); dead += killed;
+                breath += you.Breath;
                 if (killed == against) { won++; left += you.Health; time += ticks / 60f; }
             }
-            GD.Print($"[Duel] {with} against {against}: won {won} of 10, {dead / 10f:0.0} killed on average{(won > 0 ? $"; when won, {left / won:0} health left after {time / won:0} s" : "")}");
+            GD.Print($"[Duel] {with} against {against}: won {won} of 10, {dead / 10f:0.0} killed on average{(won > 0 ? $"; when won, {left / won:0} health left after {time / won:0} s" : "")}; breath {breath / 10:0} at the end");
         }
     }
 

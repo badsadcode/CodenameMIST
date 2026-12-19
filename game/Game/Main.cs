@@ -26,6 +26,7 @@ namespace Mist;
 /// --infected=folder (what they notice, how they follow, fighting; with --crowd: what a crowd costs),
 /// --rules=folder (the settings file),
 /// --wounds=folder (wounds, bandages, infection, getting up again),
+/// --state=folder (breath, sleep, load, fear, cold and wet),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -67,13 +68,14 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
         if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
         // tests run by the normal rules, whatever the player has changed
         if (_scripted) Rules.Normal(); else _news = Rules.Open(ProjectSettings.GlobalizePath("user://sandbox.json")) ?? "";
+        _feels = !_scripted || _args.ContainsKey("needs") || _args.ContainsKey("state") || _args.ContainsKey("duels");
         _stash = new Stash(_tests + "stash.json");
         Furniture.Off = _args.ContainsKey("boxes");
         _eye = new Eye(_look);
@@ -141,6 +143,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
+        else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -150,7 +153,7 @@ public partial class Main : Node
     {
         (x, z) = Open(x, z);
         WorldOrigin.Reset(x, z);
-        StopUsing();
+        StopUsing(); _asleep = false; _signs.Asleep = null;
         _you!.Frozen = true; _you.Velocity = Vector3.Zero;
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
@@ -214,7 +217,7 @@ public partial class Main : Node
         if (_you!.Down || _you.Climbing) return;
         if (_using != null || _swing != null) { Tell("One thing at a time."); return; }
         float length = _you.WithHands(clip, 3);
-        _using = new Job(what, clip, Math.Max(length, atLeast) / (Rules.Hands * _stash.You.Arms), still, done) { Again = length };
+        _using = new Job(what, clip, Math.Max(length, atLeast) / (Rules.Hands * _stash.You.Deft), still, done) { Again = length };
         _you.Busy = true;
     }
 
@@ -237,8 +240,13 @@ public partial class Main : Node
     private void Needs(double delta)
     {
         var b = _stash.You;
-        if (!_scripted || _args.ContainsKey("needs")) b.Tick((float)delta, _you!.Down ? 1 : Body.Effort((_you.Moved with { Y = 0 }).Length()));
-        _you!.Strength = b.Strength * _horde.Drag; _you.CanSprint = b.CanSprint;
+        if (_feels && !Night(delta))
+        {
+            float speed = _you!.Down ? 0 : (_you.Moved with { Y = 0 }).Length();
+            b.Tick((float)delta, Body.Effort(speed));
+            b.Feel((float)delta, Surroundings(speed, delta));
+        }
+        _you!.Strength = b.Strength * _horde.Drag; _you.CanSprint = b.CanSprint; _you.CanJog = b.CanJog;
         if (_using is { } u)
         {
             if (_you.Climbing || !u.Still()) { StopUsing(); Tell("You stop."); }
@@ -255,6 +263,25 @@ public partial class Main : Node
             _signs.Over = where == "" ? "Somewhere in Poland" : char.ToUpperInvariant(where[0]) + where[1..];
             _stash.Died(x, y, z, _you.Rotation.Y, _rooms.Here?.Id ?? "", _rooms.Here != null ? _rooms.Storey : 0);
         }
+    }
+
+    /// <summary>Tests of other things don't get hungry, tired or afraid.</summary>
+    private bool _feels;
+    private double _lookAbout;
+    private bool _inWater;
+    private float _threat;
+
+    /// <summary>What's round you, for how you feel: the slower questions a few times a second.</summary>
+    private Around Surroundings(float speed, double delta)
+    {
+        if ((_lookAbout -= delta) <= 0)
+        {
+            _lookAbout = 0.25;
+            _threat = _horde.Threat();
+            var (x, y, z) = WorldOrigin.ToWorld(_you!.GlobalPosition);
+            _inWater = _rooms.Here == null && _world.Water(x, z) > y + 0.25;       // (not a number on dry land: never more)
+        }
+        return new Around(speed, _you!.Climbing, _rooms.Here != null, _inWater, _stash.Pack.Weight, _threat);
     }
 
     /// <summary>G: fills, drinks or boils, whichever the place and the backpack call for.</summary>
@@ -282,14 +309,16 @@ public partial class Main : Node
     {
         var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing || _using != null ? null : Reachable().FirstOrDefault();
         var water = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing || _using != null ? null : _waters.Now;
-        _prompt.Visible = at != null || water != null;
+        var bed = _pack.Visible || _map.Visible || _you!.Climbing || _using != null || _asleep ? null : Bed();
+        if (_asleep) { at = null; water = null; }
+        _prompt.Visible = at != null || water != null || bed != null;
         if (!_prompt.Visible) return;
         string state = "";
         if (at != null) state = !_stash.Searched(at) ? "" : at.Furniture == "gone" && !_stash.Empty(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
-        _prompt.Text = string.Join("\n", new[] { at != null ? $"R  search {Stash.NameOf(at.Furniture)}{state}" : null, water?.Says }.Where(l => l != null));
-        _prompt.Modulate = new Color(1, 1, 1, state == "" || water is { Does: not Waters.What.Nothing } ? 1 : 0.6f);
+        _prompt.Text = string.Join("\n", new[] { at != null ? $"R  search {Stash.NameOf(at.Furniture)}{state}" : null, water?.Says, bed is { } b ? $"Z  sleep {b.Name}" : null }.Where(l => l != null));
+        _prompt.Modulate = new Color(1, 1, 1, state == "" || bed != null || water is { Does: not Waters.What.Nothing } ? 1 : 0.6f);
         _prompt.ResetSize();
-        _prompt.Position = _eye.OnScreen((at?.At ?? water!.At) + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
+        _prompt.Position = _eye.OnScreen((at?.At ?? water?.At ?? bed!.Value.At) + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
     }
 
     private string Indoors() => _rooms.Here == null ? "" : $" · {(_rooms.Storey == 0 ? "ground floor" : $"floor {_rooms.Storey}")}{(_rooms.Room is { } r ? ", " + r.Kind.Replace('_', ' ') : "")}";
@@ -329,11 +358,12 @@ public partial class Main : Node
         if (_you == null) return;
         if (e is InputEventMouseButton { Pressed: true } b)
         {
-            if (b.ButtonIndex == MouseButton.Left) Strike();
+            if (b.ButtonIndex == MouseButton.Left) { if (_asleep) WakeUp("You get up."); else Strike(); }
             if (b.ButtonIndex == MouseButton.WheelUp) _look.Zoom = Math.Max(14, _look.Zoom - 2);
             if (b.ButtonIndex == MouseButton.WheelDown) _look.Zoom = Math.Min(46, _look.Zoom + 2);
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (_asleep && k.PhysicalKeycode != Key.F11) { WakeUp("You get up."); return; }
         if (_you.Down && k.PhysicalKeycode is not (Key.Escape or Key.Tab or Key.F11))
         {
             if (k.PhysicalKeycode is Key.Enter or Key.KpEnter) SomebodyElse();
@@ -344,6 +374,7 @@ public partial class Main : Node
             case Key.M: _pack.Hide(); _map.Toggle(); break;
             case Key.I or Key.H: _pack.Show(null); break;
             case Key.G: Water(); break;
+            case Key.Z: LieDown(); break;
             case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
             case Key.Space when _horde.InFront(Hands.Reach).Count > 0: Strike(shove: true); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
@@ -371,6 +402,7 @@ public partial class Main : Node
             float Held(Key k) => !reading && Input.IsPhysicalKeyPressed(k) ? 1 : 0;
             if (_eye.Free) _eye.Turn(Held(Key.Q) - (_pack.WantsE ? 0 : Held(Key.E)), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
+            if (_asleep) _you.Go = Vector3.Zero;
             _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
             _you.Aiming = !reading && !_pack.Visible && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0 || _swing != null;
             var spot = GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
