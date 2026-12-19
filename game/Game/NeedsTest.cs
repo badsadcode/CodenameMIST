@@ -47,7 +47,7 @@ public partial class Main
                         string? room = m.Rooms.FirstOrDefault(r => r.Id == f.Room)?.Kind;
                         foreach (var s in LootTables.Roll(Stash.ListFor(f.Kind, tecton, room), room, FormattableString.Invariant($"{k.X:F0},{k.Z:F0}/{f.Id}")))
                             if (ItemDb.Get(s.Id) is { } d && Body.Verb(d) is "eat" or "drink" && new Body { Food = 0, Water = 0 }.Refuse(ItemDb.Def(s.Id)) == null && !Freshness.IsRotten(s))
-                            { var g = Body.Gives(ItemDb.Def(s.Id), Freshness.Stage(s)); food += g.Food * s.Count; water += g.Water * s.Count; }
+                            { var g = new Body().Gives(ItemDb.Def(s.Id), Freshness.Stage(s)); food += g.Food * s.Count; water += g.Water * s.Count; }
                     }
                     foreach (var f in m.Furniture.Where(Rooms.HasTap)) taps += Stash.TapHeld(FormattableString.Invariant($"{k.X:F0},{k.Z:F0}/{f.Id}")) * 22;
                     if (kitchens > 0) pipes.Add(taps / kitchens * Body.WaterMinutes / 120);

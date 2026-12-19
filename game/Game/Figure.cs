@@ -56,6 +56,8 @@ public sealed partial class Figure : CharacterBody3D
     public bool CanSprint = true, CanJog = true;
     /// <summary>What practice does for running (1: nothing), and how far off you are seen and heard (1: as anybody).</summary>
     public float Fast = 1, Stealth = 1;
+    /// <summary>How loud it is on its feet (1: as anybody).</summary>
+    public float Noise = 1;
     /// <summary>Hands full (eating): walking pace only.</summary>
     public bool Busy;
     /// <summary>Lying where you fell.</summary>
@@ -98,9 +100,7 @@ public sealed partial class Figure : CharacterBody3D
         AddChild(Feet.Shape());
         AddChild(_smooth);
         _smooth.AddChild(_model);
-        (_skeleton, _tree) = Yours().Build(_model);
-        FreeArms();
-        foreach (var m in _model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = Own;
+        Wear(Person.Look(0));
         Torch.Position = new Vector3(0.22f, 1.35f, -0.36f);
         Torch.RotationDegrees = new Vector3(-12, 0, 0);
         _smooth.AddChild(Torch);
@@ -225,18 +225,19 @@ public sealed partial class Figure : CharacterBody3D
     /// <summary>The falling clip is held this long before its end, where it would fade back to standing (s).</summary>
     private const float StillBefore = 0.35f;
 
-    /// <summary>What you have on: the same for everybody who starts, with the backpack on your back.</summary>
-    public static PlayerLook Yours()
+    /// <summary>Becomes somebody: their face, hair and clothes.</summary>
+    public void Wear(PlayerLook look)
     {
-        var look = PlayerLook.Default();
-        look.Wear["back"] = new PlayerLook.Garment { Id = "backpack", Color = "#5a5a3c", Color2 = "#3c3a2c" };
-        return look;
+        foreach (var old in _model.GetChildren()) { _model.RemoveChild(old); old.QueueFree(); }
+        (_skeleton, _tree) = look.Build(_model);
+        FreeArms();
+        foreach (var m in _model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = Own;
     }
 
     /// <summary>Somebody lying as they fell, for the ones before you: no physics, no moving. Must be in the tree already.</summary>
-    public static Skeleton3D? Lie(Node3D under, uint layer)
+    public static Skeleton3D? Lie(Node3D under, uint layer, int seed = 0)
     {
-        var (skeleton, tree) = Yours().Build(under);
+        var (skeleton, tree) = Person.Look(seed).Build(under);
         foreach (var m in under.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = layer;
         if (tree?.GetNodeOrNull<AnimationPlayer>(tree.AnimPlayer) is not { } player || !player.HasAnimation("DeathCrumple")) return skeleton;
         tree.Active = false;       // it has never run; asked to jump ahead, it stayed standing

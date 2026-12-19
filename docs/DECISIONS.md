@@ -146,6 +146,12 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D58, 19 Dec 2026. Books don't teach, they make you learn three times faster**, up to level 4 (first volume) or from 3 to 8 (second;
   too hard before). Twenty, with Polish titles of our own; 170 of them in the 53 buildings round the start. Reading takes 20 seconds, standing still, and the book stays.
 - **D59, 19 Dec 2026. Whoever comes after you starts anew**; `kept_by_the_next` can give them a share. Every skill has its own speed.
+- **D60, 19 Dec 2026. Jobs and traits** (Tom: "Jobs and traits"), chosen before each life: 13 jobs with skills to start with, 16 good and
+  18 bad traits. Good ones cost points, bad ones give them; below nothing you can't begin. Only what changes something today: no
+  smokers without cigarettes, no short sight without glasses. No job that tells the year or the politics. `choose_job_and_traits`
+  switches it off.
+- **D61, 19 Dec 2026. Everybody has a name and their own looks**, from one number kept with the life and then with the body: the next one
+  "searches Andrzej", and whoever rises does so in their own clothes. Surnames are ones that don't change with gender.
 
 ## Open
 

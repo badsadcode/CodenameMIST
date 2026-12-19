@@ -28,6 +28,7 @@ namespace Mist;
 /// --wounds=folder (wounds, bandages, infection, getting up again),
 /// --state=folder (breath, sleep, load, fear, cold and wet),
 /// --skills=folder (learning, books),
+/// --people=folder (jobs, traits, names),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -59,10 +60,12 @@ public partial class Main : Node
     private Waters _waters = null!;
     private Horde _horde = null!;
     private SkillsScreen _skills = null!;
+    private PersonScreen _person = null!;
     private (double X, double Z) _start;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
+    private double _tellAt = 20;       // when to say in the log what loading waits for
     private Vector3 _march, _aim = Vector3.Forward;       // the self-test's hands
 
     private bool Settled => _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > _patience);
@@ -70,7 +73,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -128,13 +131,16 @@ public partial class Main : Node
         _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
         _signs = new Signs(() => _stash.You);
         _words.AddChild(_signs);
-        _map.Crosses = () => _stash.Gone.Select(g => (g.X, g.Z, g.Cause, !_stash.Empty(_bodies.SpotOf(g)), g.Walks));
+        _map.Crosses = () => _stash.Gone.Select(g => (g.X, g.Z, g.Cause, !_stash.Empty(_bodies.SpotOf(g)), g.Walks, g.Name));
         _words.AddChild(_map);
         _pack = new PackScreen(_stash, Reachable, Use);
         _words.AddChild(_pack);
         _skills = new SkillsScreen(() => _stash.You);
         _words.AddChild(_skills);
         _words.MoveChild(_map, -1);
+        _person = new PersonScreen(Begin, _scripted ? 11 : null);
+        _words.AddChild(_person);
+        if (_stash.You.Who is { } who) _you.Wear(Person.Look(who.Seed));
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
         else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
@@ -149,6 +155,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
         else if (_args.TryGetValue("skills", out folder)) _ = SkillsTest(folder);
+        else if (_args.TryGetValue("people", out folder)) _ = PeopleTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -164,7 +171,7 @@ public partial class Main : Node
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump();
-        _waited = 0; _patience = 1.5; _whereIn = 0;
+        _waited = 0; _patience = 1.5; _whereIn = 0; _tellAt = 20;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
 
@@ -234,7 +241,7 @@ public partial class Main : Node
         if (_using == null && _stash.You.Refuse(d, on) is { } no) { Tell(no); return; }
         if (verb == "read")
         {
-            Start(what.Id, "Read", Math.Max(0.1, Rules.ReadingSeconds), () => _pack.Reaches(from) && (_you!.Moved with { Y = 0 }).Length() < 0.4f, () =>
+            Start(what.Id, "Read", Math.Max(0.1, Rules.ReadingSeconds / _stash.You.Mod.Reads), () => _pack.Reaches(from) && (_you!.Moved with { Y = 0 }).Length() < 0.4f, () =>
             {
                 _stash.You.Can.Read.Add(what.Id); _stash.Save();
                 return $"You've read it. You'll learn {Skills.Name(Skills.Books[what.Id].Of).ToLowerInvariant()} quicker now.";
@@ -255,7 +262,7 @@ public partial class Main : Node
     {
         var b = _stash.You;
         b.Can.Learns = _feels;
-        _you!.Fast = b.Can.Legs; _you.Stealth = b.Can.Stealth;
+        _you!.Fast = b.Can.Legs; _you.Stealth = b.Can.Stealth; _you.Noise = b.Mod.Noise;
         while (b.Can.Rose.TryDequeue(out var up))
         {
             Tell($"{Skills.Name(up.Of)} {up.Level}: {b.Can.Does(up.Of)}.");
@@ -316,6 +323,17 @@ public partial class Main : Node
         else Start("drink", "Drink", 0, Same, () => _stash.Drink(w.Tap, w.Clean));
     }
 
+    /// <summary>A life that hasn't begun: ask who it is. Saves from before there were people go on as they were.
+    /// (Not _scripted: some tests switch that off halfway, to use the real keys.)</summary>
+    private bool Asks() => Rules.Choose.On && (_tests == "user://" || _args.ContainsKey("people")) && _stash.You is { Who: null, Lived: < 1 };
+
+    private void Begin(Person who)
+    {
+        _stash.Begin(who);
+        _you!.Wear(Person.Look(who.Seed));
+        Tell($"You are {who.FullName}.");
+    }
+
     private void SomebodyElse()
     {
         _stash.SomebodyElse();
@@ -336,7 +354,7 @@ public partial class Main : Node
         if (!_prompt.Visible) return;
         string state = "";
         if (at != null) state = !_stash.Searched(at) ? "" : at.Furniture == "gone" && !_stash.Empty(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
-        _prompt.Text = string.Join("\n", new[] { at != null ? $"R  search {Stash.NameOf(at.Furniture)}{state}" : null, water?.Says, bed is { } b ? $"Z  sleep {b.Name}" : null }.Where(l => l != null));
+        _prompt.Text = string.Join("\n", new[] { at != null ? $"R  search {at.Called}{state}" : null, water?.Says, bed is { } b ? $"Z  sleep {b.Name}" : null }.Where(l => l != null));
         _prompt.Modulate = new Color(1, 1, 1, state == "" || bed != null || water is { Does: not Waters.What.Nothing } ? 1 : 0.6f);
         _prompt.ResetSize();
         _prompt.Position = _eye.OnScreen((at?.At ?? water?.At ?? bed!.Value.At) + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
@@ -384,6 +402,7 @@ public partial class Main : Node
             if (b.ButtonIndex == MouseButton.WheelDown) _look.Zoom = Math.Min(46, _look.Zoom + 2);
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (_person.Visible && k.PhysicalKeycode is not (Key.Escape or Key.Tab or Key.F11)) { if (k.PhysicalKeycode is Key.Enter or Key.KpEnter) _person.Begin(); return; }
         if (_asleep && k.PhysicalKeycode != Key.F11) { WakeUp("You get up."); return; }
         if (_you.Down && k.PhysicalKeycode is not (Key.Escape or Key.Tab or Key.F11))
         {
@@ -441,7 +460,16 @@ public partial class Main : Node
         var square = ((int)Math.Floor(x / MapTile.Size), (int)Math.Floor(z / MapTile.Size));
         if (square != _trimmedAt) { _trimmedAt = square; _world.Trim(x, z, 3); }      // forget the map far behind
         _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f);
-        if (_you.Frozen && Settled) { _you.Frozen = false; _wait.Visible = false; }
+        if (_you.Frozen && !_person.Visible && !Settled && _waited > _tellAt)
+        {
+            _tellAt += 10;
+            Log.Warn("Main", $"still loading after {_waited:0} s: terrain {_terrain.Settled} (collision {_terrain.PendingCollision}), cells {_content.Cells} (pending {_content.Pending}), trees {_trees.Instances3D} (missing {_trees.Missing}), grass pending {_grass.Pending}");
+        }
+        if (_you.Frozen && Settled && !_person.Visible)
+        {
+            _wait.Visible = false;
+            if (Asks()) _person.Ask(); else _you.Frozen = false;
+        }
         if (!_you.Frozen && y < _world.Height(x, z) - 4)      // fell through a hole in the ground
         {
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;

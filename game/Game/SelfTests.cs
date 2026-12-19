@@ -184,7 +184,7 @@ public partial class Main
             await Until(() => _you.Frozen, 2); await Until(() => !_you.Frozen, 60);
             for (int i = 0; i < 90; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
-            GD.Print($"[Map] travelled: {Math.Sqrt((x - zx) * (x - zx) + (z - zz) * (z - zz)):F0} m from the spot asked for, in {(Time.GetTicksMsec() - t0) / 1000.0:F1} s; {_world.WhereAmI(x, z)}, {y:F0} m up, above ground by {y - _world.Height(x, z):F2} m, map shut {!_map.Visible}");
+            GD.Print($"[Map] {(Time.GetTicksMsec() - t0 > 20000 ? "WRONG, far too slow: " : "")}travelled: {Math.Sqrt((x - zx) * (x - zx) + (z - zz) * (z - zz)):F0} m from the spot asked for, in {(Time.GetTicksMsec() - t0) / 1000.0:F1} s; {_world.WhereAmI(x, z)}, {y:F0} m up, above ground by {y - _world.Height(x, z):F2} m, map shut {!_map.Visible}");
             await Picture(folder, "travelled");
         }
         catch (Exception e) { GD.PushError("[Map] " + e); }

@@ -63,7 +63,7 @@ public sealed partial class Body
     {
         Health = MathF.Max(0, Health - blow);
         _cause = ByInfected;
-        if (luck.NextDouble() >= Rules.Skin) return "";
+        if (luck.NextDouble() >= Rules.Skin * Mod.Skin) return "";
         double k = luck.NextDouble(), bite = behind ? Rules.BitesBehind : Rules.Bites;
         var kind = k < bite ? Harm.Bite : k < bite + Rules.Cuts ? Harm.Cut : Harm.Scratch;
         var at = Pick(luck, behind);
@@ -116,7 +116,7 @@ public sealed partial class Body
             else { w.Worn = MathF.Min(1, w.Worn + min / 60); if (w.BandageDirty) w.Dirt += min / 25 * Rules.Dirt; else w.Dirt -= min / 60; }
             w.Dirt = Math.Clamp(w.Dirt, 0, 1);
             if (w.Festers) { Health -= 1.2f * (w.Dirt - 0.3f) * Rules.Dirt * min; if (Health <= 0) _cause = "a dirty wound"; }
-            if (!w.Festers) w.Open -= min / (heals * Rules.Severity) * Rules.Heals * (w.Bandage == "" ? 0.5f : w.Care) * (Food > 30 && Water > 30 ? 1 : 0.5f);
+            if (!w.Festers) w.Open -= min / (heals * Rules.Severity) * Rules.Heals * Mod.Heals * (w.Bandage == "" ? 0.5f : w.Care) * (Food > 30 && Water > 30 ? 1 : 0.5f);
         }
         Wounds.RemoveAll(w => w.Open <= 0);
         if (!Infected) return;

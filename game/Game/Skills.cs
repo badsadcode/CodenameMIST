@@ -21,6 +21,9 @@ public sealed class Skills
     public readonly HashSet<string> Read = new();
     /// <summary>Tests of other things don't learn.</summary>
     public bool Learns;
+    /// <summary>How fast this one learns (1: like most), and whether books are any use.</summary>
+    public float Talent = 1;
+    public bool CantRead;
     /// <summary>Levels just reached, for the screen to tell.</summary>
     public readonly Queue<(Skill Of, int Level)> Rose = new();
 
@@ -43,7 +46,7 @@ public sealed class Skills
     {
         if (!Learns || amount <= 0) return;
         int before = Level(s);
-        _got[(int)s] = MathF.Min(Total(Most), _got[(int)s] + amount * Rules.Learning * Speed(s) * (Book(s) != null ? Rules.BooksHelp : 1));
+        _got[(int)s] = MathF.Min(Total(Most), _got[(int)s] + amount * Talent * Rules.Learning * Speed(s) * (Book(s) != null ? Rules.BooksHelp : 1));
         for (int l = before + 1; l <= Level(s); l++) Rose.Enqueue((s, l));
     }
 
@@ -77,6 +80,7 @@ public sealed class Skills
     /// <summary>Why not read it now, or null.</summary>
     public string? RefuseBook(string id)
     {
+        if (CantRead) return "You can't read.";
         if (Read.Contains(id)) return "You've read it.";
         var b = Books[id]; int l = Level(b.Of);
         return l < b.From ? $"Too hard for you yet: it needs {Name(b.Of).ToLowerInvariant()} {b.From}." : l >= b.To ? "There's nothing new in it for you." : null;

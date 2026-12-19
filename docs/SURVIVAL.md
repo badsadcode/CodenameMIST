@@ -34,7 +34,7 @@ Tom showed the settings of the Zomboid server he runs. What they say about the g
 2. ~~Wounds and infection, and getting up again~~ (done: D46 to D49)
 3. ~~The state you're in~~ (done: D52 to D55; weather, and clothes that keep you warm or dry, are still to come)
 4. ~~Skills~~ (done: D57 to D59; a new one comes with whatever it's for)
-5. **Who you are**: occupations and traits, good ones bought with bad ones, at the start.
+5. ~~Who you are~~ (done: D60, D61; new jobs and traits come with new things to be good at)
 6. **Living there**: locks and alarms, cooking, carpentry and barricades, farming, fishing, electricity, cars.
 7. **Together**: the server and its own settings file (who may join, passwords, backups, claimed houses, groups, voice).
 

@@ -75,7 +75,7 @@ public sealed partial class Signs : Control
             DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.01f, 0.02f, 0.015f, (float)_dark * 0.86f));
             float a = (float)Math.Clamp(_dark * 2 - 1, 0, 1), mid = Size.Y * 0.42f;
             Line(b.Cause == Body.ByInfected ? "The infected caught you." : $"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
-            Line($"{Over}, after {Span(b.Lived)}.", mid + 42, 19, new Color(Paper, a * 0.8f));
+            Line($"{(b.Who is { } who ? $"{who.FullName}, {who.Work}. " : "")}{Over}, after {Span(b.Lived)}.", mid + 42, 19, new Color(Paper, a * 0.8f));
             Line(b.WillRise ? "Enter: somebody else tries. You won't lie here long, and you have your things on you." : "Enter: somebody else tries. Your things stay where you fell.", mid + 110, 17, new Color(Bad[1], a));
             return;
         }

@@ -22,6 +22,20 @@ public sealed partial class Body
     public double Lived;
     /// <summary>What this somebody has learnt.</summary>
     public readonly Skills Can = new();
+    /// <summary>Who this is; null: nobody in particular (tests, and a life that hasn't begun).</summary>
+    public readonly Person? Who;
+    /// <summary>How they differ from most people.</summary>
+    public readonly Mods Mod = new();
+    public float ExtraKilos => Can.ExtraKilos + Mod.Kilos;
+
+    public Body(Person? who = null)
+    {
+        if ((Who = who) == null) return;
+        Mod = who!.Mods();
+        Can.Talent = Mod.Learns; Can.CantRead = Mod.CantRead;
+        foreach (var s in Skills.All) Can.Set(s, Skills.Total(who.Starts(s, Can.Level(s))));
+    }
+
     private string _cause = "";
 
     public bool Dead => Health <= 0;
@@ -38,8 +52,8 @@ public sealed partial class Body
     {
         if (Dead) return;
         Lived += dt;
-        Food = MathF.Max(0, Food - dt * effort * 100 / (FoodMinutes * 60));
-        Water = MathF.Max(0, Water - dt * effort * 100 / (WaterMinutes * 60));
+        Food = MathF.Max(0, Food - dt * effort * Mod.Hunger * 100 / (FoodMinutes * 60));
+        Water = MathF.Max(0, Water - dt * effort * Mod.Thirst * 100 / (WaterMinutes * 60));
         if (Food <= 0) { Health -= dt * Rules.StarvingHurts / 60; _cause = "hunger"; }
         if (Water <= 0) { Health -= dt * Rules.ThirstHurts / 60; _cause = "thirst"; }
         // a fed and watered body mends by itself, the slower the more wounds it has to see to; not while it bleeds or burns
@@ -74,11 +88,11 @@ public sealed partial class Body
     }
 
     /// <summary>What a thing would give: food, water, health.</summary>
-    public static (float Food, float Water, float Health) Gives(ItemDef d, int stage)
+    public (float Food, float Water, float Health) Gives(ItemDef d, int stage)
     {
         float k = Freshness.FoodFactor(stage);
         if (IsMedicine(d)) return (0, 0, d.Id == "medkit" ? 20 * Rules.BandageHeals : 0);
-        return (d.Food * k, d.Drink * k, stage == Freshness.Rotten ? -Rules.RottenHurts : d.Matches("tag:dirty_water") ? -Rules.DirtyHurts : 0);
+        return (d.Food * k, d.Drink * k, stage == Freshness.Rotten ? -Rules.RottenHurts * Mod.Stomach : d.Matches("tag:dirty_water") ? -Rules.DirtyHurts * Mod.Stomach : 0);
     }
 
     /// <summary>It's down. Returns what to say.</summary>
@@ -99,7 +113,7 @@ public sealed partial class Body
     {
         Water = MathF.Min(100, Water + 22);
         if (clean) return "You drink.";
-        Health = MathF.Max(1, Health - Rules.DirtyHurts);
+        Health = MathF.Max(1, Health - Rules.DirtyHurts * Mod.Stomach);
         return "It tastes of mud. Your stomach turns.";
     }
 

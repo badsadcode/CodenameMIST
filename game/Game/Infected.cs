@@ -51,6 +51,8 @@ public sealed partial class Infected : CharacterBody3D
 
     /// <summary>One of those before you, up again, with what they carried.</summary>
     public bool WasYou => Key.StartsWith("gone/");
+    /// <summary>And the looks they had. Set before it's put into the world.</summary>
+    public int WasSeed;
 
     public Vector3 Facing => -GlobalBasis.Z;
 
@@ -61,7 +63,7 @@ public sealed partial class Infected : CharacterBody3D
         AddChild(Feet.Shape());
         AddChild(_smooth); _smooth.AddChild(_model);
         var look = Clothes(_seed);
-        if (WasYou) { string skin = look.Skin; look = Figure.Yours(); look.Skin = skin; }
+        if (WasYou) { string skin = look.Skin; look = Person.Look(WasSeed); look.Skin = skin; }
         var (_, tree) = look.Build(_model);
         _player = _model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
         if (tree != null) { tree.Active = false; tree.QueueFree(); }       // the clips played straight cost far less than the blending

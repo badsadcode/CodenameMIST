@@ -37,19 +37,19 @@ public sealed partial class Body
     public float Quick => MathF.Sqrt(Arms) * (0.65f + 0.35f * MathF.Min(1, Breath / 35));
 
     /// <summary>A blow takes breath, a heavy weapon more of it.</summary>
-    public void Swung(float tires, Skill with) => Breath = MathF.Max(0, Breath - tires * Can.Tires(with) * Rules.BlowsTire * (1 + 0.5f * Burden));
+    public void Swung(float tires, Skill with) => Breath = MathF.Max(0, Breath - tires * Can.Tires(with) * Mod.Breath * Rules.BlowsTire * (1 + 0.5f * Burden));
 
     /// <summary>Time passes. Asleep, the same clock runs, only faster (<see cref="Main"/> does that).</summary>
     public void Feel(float dt, Around a, bool asleep = false)
     {
         if (Dead) return;
-        float holds = Rules.PackHolds + Can.ExtraKilos, light = MathF.Min(Rules.LightUpTo + Can.ExtraKilos * 0.75f, holds - 0.1f);
+        float holds = MathF.Max(1, Rules.PackHolds + ExtraKilos), light = MathF.Min(Rules.LightUpTo + ExtraKilos * 0.75f, holds - 0.1f);
         Burden = Math.Clamp((a.Kilos - light) / (holds - light), 0, 1);
 
         bool sprints = a.Speed > (Rules.Jog + Rules.Sprint) / 2, jogs = !sprints && a.Speed > (Rules.Walk + Rules.Jog) / 2;
         float takes = sprints ? 100 / Rules.SprintSeconds : jogs ? 100 / Rules.JogSeconds : a.Climbing ? 8 : 0;
         if (sprints || jogs) takes *= Can.RunCost;
-        takes *= Can.Cost;
+        takes *= Can.Cost * Mod.Breath;
         if (!asleep)
         {
             Can.Learn(Skill.Running, dt * (sprints ? 0.5f : jogs ? 0.2f : 0));
@@ -61,15 +61,15 @@ public sealed partial class Body
         Breath = Math.Clamp(Breath, 0, 100);
 
         if (!Rules.SleepNeeded.On) Rest = 100;
-        else Rest = Math.Clamp(Rest + (asleep ? dt * 100 / (Rules.NightMinutes * 60) : -dt * 100 / (Rules.AwakeMinutes * 60) * (sprints ? 1.5f : 1)), 0, 100);
+        else Rest = Math.Clamp(Rest + (asleep ? dt * 100 / (Rules.NightMinutes * 60) : -dt * 100 / (Rules.AwakeMinutes * 60) * Mod.Sleep * (sprints ? 1.5f : 1)), 0, 100);
 
         // fright comes at once and goes slowly; the more of them you've put down, the less it is
-        float fright = asleep ? 0 : MathF.Min(1, a.Threat * Rules.Fright) * (1 - 0.6f * MathF.Min(1, Kills / 50f));
+        float fright = asleep ? 0 : MathF.Min(1, MathF.Min(1, a.Threat * Rules.Fright * Mod.Fright) * (1 - 0.6f * MathF.Min(1, Kills / 50f)) + (Bleeding ? Mod.BloodFear * MathF.Min(1, Rules.Fright) : 0));
         Fear = fright > Fear ? MathF.Min(fright, Fear + dt * 0.8f) : MathF.Max(fright, Fear - dt / 25);
 
         Wet = Math.Clamp(Wet + (a.InWater ? dt / 4 : -dt / (a.Indoors ? 300 : 600)), 0, 1);
         // the air, your clothes, moving, a blanket; wet clothes keep nothing warm
-        float feels = Rules.Outdoors + (a.Indoors ? Rules.IndoorsWarmer : 0) + 12 * (1 - Wet) + (asleep ? 2 : sprints ? 14 : jogs ? 9 : a.Speed > 0.4f ? 3 : 0);
+        float feels = Rules.Outdoors + Mod.Degrees + (a.Indoors ? Rules.IndoorsWarmer : 0) + 12 * (1 - Wet) + (asleep ? 2 : sprints ? 14 : jogs ? 9 : a.Speed > 0.4f ? 3 : 0);
         Warm += (feels - Warm) * (1 - MathF.Exp(-dt / 240));
         Food = MathF.Max(0, Food - dt * Cold * 0.6f * 100 / (FoodMinutes * 60));
         Water = MathF.Max(0, Water - dt * Hot * 100 / (WaterMinutes * 60));

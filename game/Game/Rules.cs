@@ -81,6 +81,10 @@ public static class Rules
     public static readonly Rule IndoorsWarmer = Number("degrees_warmer_indoors", 8, 0, 50, "How much warmer it is in a building.");
     public static readonly Rule ColdHurts = Number("cold_hurts", 1, 0, 10, "How fast real cold takes your health (times the normal).");
 
+    private static readonly bool _people = Group("people", "Who you are");
+    public static readonly Rule Choose = YesNo("choose_job_and_traits", true, "Whether you choose who you are before each life. Otherwise everybody is like most people.");
+    public static readonly Rule FreePoints = Number("free_points", 0, -100, 100, "Points for good traits that everybody has, on top of the job's (whole numbers).");
+
     private static readonly bool _skills = Group("skills", "Learning. Every level of a skill takes half as much again as the one before");
     public static readonly Rule Learning = Number("learning", 1, 0, 1000, "How fast you learn everything (times the normal). 0: not at all.");
     public static readonly Rule LearnFitness = Number("fitness", 1, 0, 1000, "Fitness: running and fighting. Less breath lost, quicker back.");

@@ -60,6 +60,7 @@ public sealed partial class Horde : Node3D
         float v = (You.Moved with { Y = 0 }).Length();
         Loudness = You.Down ? 0 : You.Climbing ? 10 : v < 0.2f ? 0 : You.Sneaking ? Rules.HearSneak * You.Stealth
             : v > (Rules.Jog + Rules.Sprint) / 2 ? Rules.HearSprint : v > (Rules.Walk + Rules.Jog) / 2 ? Rules.HearJog : Rules.HearWalk * (0.5f + 0.5f * You.Stealth);
+        Loudness *= You.Noise;
         if (!You.Down && (_steps.Count == 0 || _steps[^1].At.DistanceTo(You.GlobalPosition) > 0.6f))
         {
             _steps.Add((You.GlobalPosition, You.Through));
@@ -99,7 +100,7 @@ public sealed partial class Horde : Node3D
             if (at.DistanceTo(You.GlobalPosition) > Near) continue;
             var inside = g.In == "" ? null : Rooms.All.FirstOrDefault(b => b.Id == g.In);
             if (g.In != "" && inside == null) continue;       // there's no floor to stand on until the building is there
-            var i = Put(g.Key, at);
+            var i = Put(g.Key, at, g.Seed);
             i.In = inside; i.Rotation = new Vector3(0, g.Turn, 0); i.GetUp();
             return;
         }
@@ -119,9 +120,9 @@ public sealed partial class Horde : Node3D
         }
     }
 
-    public Infected Put(string key, Vector3 at)
+    public Infected Put(string key, Vector3 at, int seed = 0)
     {
-        var i = new Infected(key, this) { Position = at, Home = at, Rotation = new Vector3(0, Rng.Fnv1a(key) % 628 / 100f, 0) };
+        var i = new Infected(key, this) { Position = at, Home = at, Rotation = new Vector3(0, Rng.Fnv1a(key) % 628 / 100f, 0), WasSeed = seed };
         _all.Add(i);
         AddChild(i);
         return i;

@@ -27,10 +27,11 @@ public sealed partial class SkillsScreen : Control
     {
         var font = ThemeDB.FallbackFont;
         var k = _you().Can;
-        var box = new Rect2((Size.X - Wide) / 2, MathF.Max(20, Size.Y * 0.44f - 310), Wide, 96 + Skills.All.Length * Row);
+        var box = new Rect2((Size.X - Wide) / 2, MathF.Max(20, Size.Y * 0.44f - 310), Wide, 112 + Skills.All.Length * Row);
         this.Frame("panel", box);
-        DrawString(font, box.Position + new Vector2(24, 42), "What you can do", HorizontalAlignment.Left, -1, 22, Paper);
+        DrawString(font, box.Position + new Vector2(24, 42), _you().Who is { } who ? $"{who.FullName}, {who.Work}" : "What you can do", HorizontalAlignment.Left, -1, 22, Paper);
         DrawString(font, box.Position + new Vector2(0, 42), "You learn by doing. Books make it quicker.", HorizontalAlignment.Right, Wide - 24, 15, new Color(Paper, 0.65f));
+        if (_you().Who is { Traits.Count: > 0 } p) DrawString(font, box.Position + new Vector2(24, box.Size.Y - 22), string.Join(", ", p.Are.Select(t => t.Name)), HorizontalAlignment.Left, Wide - 48, 15, new Color(Paper, 0.8f));
         for (int i = 0; i < Skills.All.Length; i++)
         {
             var s = Skills.All[i];

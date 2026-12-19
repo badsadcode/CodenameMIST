@@ -39,7 +39,7 @@ public sealed partial class TheOnesBefore : Node3D
                 if (away > Near || g.Walks || AsInfected(g) || down && i == _stash.Gone.Count - 1) continue;
                 var node = new Node3D();
                 AddChild(node);
-                _shown[g.Key] = s = (node, Figure.Lie(node, g.In == "" ? 1 : Rooms.Layer));
+                _shown[g.Key] = s = (node, Figure.Lie(node, g.In == "" ? 1 : Rooms.Layer, g.Seed));
             }
             s.Node.Position = WorldOrigin.ToLocal(g.X, g.Y, g.Z);       // (the world's middle moves with you)
             s.Node.Rotation = new Vector3(0, g.Turn, 0);
@@ -48,7 +48,7 @@ public sealed partial class TheOnesBefore : Node3D
         }
     }
 
-    public Spot SpotOf(Gone g) => new(g.Key, "gone", "", null, WorldOrigin.ToLocal(g.X, g.Y + 0.35, g.Z));
+    public Spot SpotOf(Gone g) => new(g.Key, "gone", "", null, WorldOrigin.ToLocal(g.X, g.Y + 0.35, g.Z), g.Name == "" ? null : g.Name);
 
     /// <summary>Those at your feet, the nearest first; not through a wall.</summary>
     public List<Spot> WithinReach(Vector3 at)

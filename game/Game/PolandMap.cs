@@ -47,7 +47,7 @@ public sealed partial class PolandMap : Control
     private double _saidFor;
 
     /// <summary>Where the ones before you lie, of what they died, and whether there's anything left on them.</summary>
-    public Func<IEnumerable<(double X, double Z, string What, bool Left, bool Up)>>? Crosses;
+    public Func<IEnumerable<(double X, double Z, string What, bool Left, bool Up, string Name)>>? Crosses;
 
     /// <summary>On screen, with its data read.</summary>
     public bool Open => Visible && _data != null;
@@ -212,7 +212,7 @@ public sealed partial class PolandMap : Control
             var p = OnScreen(g.X, g.Z);
             var ink = new Color(Paper, g.Left ? 1 : 0.45f);
             foreach (var (c1, o) in new[] { (Dark, new Vector2(1, 2)), (ink, Vector2.Zero) }) DrawTextureRect(Art.Picture("Frames/cross"), new Rect2(p - new Vector2(20, 26) + o, new Vector2(40, 40)), false, c1);
-            if (_scale < 30) Say(font, p + new Vector2(12, 5), $"{Body.Fate(g.What)}{(g.Up ? ", and got up again" : g.Left ? "" : ", nothing left")}", 13, ink);
+            if (_scale < 30) Say(font, p + new Vector2(12, 5), $"{(g.Name == "" ? "" : g.Name + ", ")}{Body.Fate(g.What)}{(g.Up ? ", and got up again" : g.Left ? "" : ", nothing left")}", 13, ink);
         }
 
         // you

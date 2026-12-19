@@ -228,13 +228,13 @@ public sealed partial class PackScreen : Control
             var r = Tab(i); var s = _spots[i];
             bool on = s.Key == _at;
             this.Frame(on || r.HasPoint(_mouse) ? "tab_on" : "tab", r);
-            DrawString(font, r.Position + new Vector2(12, 22), Cap(Stash.NameOf(s.Furniture)), HorizontalAlignment.Left, r.Size.X - 120, 15, on ? Accent : Paper);
+            DrawString(font, r.Position + new Vector2(12, 22), Cap(s.Called), HorizontalAlignment.Left, r.Size.X - 120, 15, on ? Accent : Paper);
             string state = !_stash.Searched(s) ? "not searched" : _stash.Empty(s) ? "empty" : "";
             DrawString(font, r.Position + new Vector2(r.Size.X - 112, 22), state, HorizontalAlignment.Right, 100, 13, new Color(Paper, 0.6f));
         }
         if (At is { } at)
         {
-            Panel(ThereBox, Cap(Stash.NameOf(at.Furniture)), "", font);
+            Panel(ThereBox, Cap(at.Called), "", font);
             if (There is { } t)
             {
                 DrawGrid(t, Corner(ThereBox), font);
@@ -279,7 +279,7 @@ public sealed partial class PackScreen : Control
     private void Bars()
     {
         var b = _stash.You;
-        var gives = Edible is { } e ? Body.Gives(e.Def, Freshness.Stage(e.What)) : default;
+        var gives = Edible is { } e ? b.Gives(e.Def, Freshness.Stage(e.What)) : default;
         float w = (PackBox.Size.X - Pad * 2 - 24) / 3, y = PackBox.End.Y - Foot - 4;
         int i = 0;
         foreach (var (icon, have, more, level) in new[] { ("health", b.Health, gives.Health, Body.Hurt(b.Health).Level), ("water", b.Water, gives.Water, Body.Thirsty(b.Water).Level), ("food", b.Food, gives.Food, Body.Hungry(b.Food).Level) })

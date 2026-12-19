@@ -39,6 +39,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   `Art.cs` draws the interface's pictures (`game/UI/`).
 - `Skills.cs` (`Body.Can`: what is learnt, what each level changes, which books help), `SkillsScreen.cs` (K). Our own things (books so
   far) are in `game/Data/items.json`, added to Baltic Drive's by `tools/borrow.py`: run it, then import. Check: `-- --skills=<folder>`.
+- `Person.cs` (jobs, traits, names, looks; `Body.Who`, `Body.Mod`), `PersonScreen.cs` (asked before each life). A saved record must not
+  save what's worked out: `[JsonIgnore]`. Check: `-- --people=<folder>`.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four
