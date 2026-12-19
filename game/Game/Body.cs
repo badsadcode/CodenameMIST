@@ -20,6 +20,8 @@ public sealed partial class Body
     public float Healing;
     /// <summary>Seconds this somebody has lasted.</summary>
     public double Lived;
+    /// <summary>What this somebody has learnt.</summary>
+    public readonly Skills Can = new();
     private string _cause = "";
 
     public bool Dead => Health <= 0;
@@ -57,13 +59,14 @@ public sealed partial class Body
     public static string? Verb(ItemDef? d) => d switch
     {
         { Category: "drink" } => "drink", { Category: "food" } => "eat",
-        not null when IsMedicine(d) => "use", _ => null,
+        not null when IsMedicine(d) => "use", not null when Skills.Books.ContainsKey(d.Id) => "read", _ => null,
     };
 
     /// <summary>Why not now, or null.</summary>
     public string? Refuse(ItemDef d, Wound? on = null)
     {
         if (IsMedicine(d)) return RefuseMedicine(d.Id, on);
+        if (Skills.Books.ContainsKey(d.Id)) return Can.RefuseBook(d.Id);
         if (d.Id == "rice") return "Dry rice? That needs cooking first.";
         bool hungry = d.Food > 0 && Food < 95, thirsty = d.Drink > 0 && Water < 95;
         if (hungry || thirsty || d.Drink < 0) return null;

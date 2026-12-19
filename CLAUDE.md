@@ -37,6 +37,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.
 - `State.cs` (a third of `Body`: breath, sleep, load, fear, warmth, wet), `Sleeping.cs` (half of `Main`: Z). Check: `-- --state=<folder>`.
   `Art.cs` draws the interface's pictures (`game/UI/`).
+- `Skills.cs` (`Body.Can`: what is learnt, what each level changes, which books help), `SkillsScreen.cs` (K). Our own things (books so
+  far) are in `game/Data/items.json`, added to Baltic Drive's by `tools/borrow.py`: run it, then import. Check: `-- --skills=<folder>`.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

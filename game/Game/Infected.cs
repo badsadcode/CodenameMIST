@@ -183,7 +183,7 @@ public sealed partial class Infected : CharacterBody3D
         if (you.Down) { if (Now is State.Chase or State.Search) Now = State.Wander; return; }
         var to = you.GlobalPosition - GlobalPosition;
         float d = to.Length();
-        float sight = (you.Sneaking ? Rules.SightSneaking : Rules.Sight) * (you.TorchOn ? Rules.TorchShows : 1) * (Now == State.Chase ? 1.4f : 1);
+        float sight = (you.Sneaking ? Rules.SightSneaking * you.Stealth : Rules.Sight) * (you.TorchOn ? Rules.TorchShows : 1) * (Now == State.Chase ? 1.4f : 1);
         bool ahead = Now == State.Chase || d < (you.Sneaking ? 1.3f : 2.6f) || Facing.Dot((to with { Y = 0 }).Normalized()) > 0.35f;
         if (d < sight && ahead && Sees(GlobalPosition + Vector3.Up * 1.5f, you.GlobalPosition + Vector3.Up * 1.3f, through && you.Through))
         {

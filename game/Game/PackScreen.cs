@@ -60,7 +60,7 @@ public sealed partial class PackScreen : Control
     {
         _at = key;
         _hand = null;
-        _looking = At is { } s && !_stash.Searched(s) ? LookTime : 0;
+        _looking = At is { } s && !_stash.Searched(s) ? LookTime / _stash.You.Can.Eye : 0;
         QueueRedraw();
     }
 
@@ -219,7 +219,7 @@ public sealed partial class PackScreen : Control
     public override void _Draw()
     {
         var font = ThemeDB.FallbackFont;
-        Panel(PackBox, "Your backpack", $"{_stash.Pack.Weight:0.0} of {Stash.PackHolds:0} kg", font);
+        Panel(PackBox, "Your backpack", $"{_stash.Pack.Weight:0.0} of {_stash.Pack.MaxWeight:0.#} kg", font);
         DrawGrid(_stash.Pack, Corner(PackBox), font);
         Bars();
         DrawWounds(font);
@@ -302,7 +302,7 @@ public sealed partial class PackScreen : Control
     {
         this.Frame("panel", r);
         DrawString(font, r.Position + new Vector2(Pad, 38), title, HorizontalAlignment.Left, -1, 22, Paper);
-        if (right != "") DrawString(font, r.Position + new Vector2(0, 38), right, HorizontalAlignment.Right, r.Size.X - Pad, 16, _stash.Pack.Weight > Stash.PackHolds * 0.9f ? new Color(0.98f, 0.62f, 0.35f) : new Color(Paper, 0.75f));
+        if (right != "") DrawString(font, r.Position + new Vector2(0, 38), right, HorizontalAlignment.Right, r.Size.X - Pad, 16, _stash.Pack.Weight > _stash.Pack.MaxWeight * 0.9f ? new Color(0.98f, 0.62f, 0.35f) : new Color(Paper, 0.75f));
     }
 
     private void DrawGrid(Inventory inv, Vector2 corner, Font font)

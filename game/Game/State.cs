@@ -5,7 +5,8 @@ namespace Mist;
 /// <summary>What is going on round a body, for how it feels.</summary>
 /// <param name="Speed">How fast it moves (m/s).</param>
 /// <param name="Threat">How frightening what's about is: 0 nothing, 1 the worst.</param>
-public readonly record struct Around(float Speed, bool Climbing, bool Indoors, bool InWater, float Kilos, float Threat);
+/// <param name="Unaware">There are infected near who haven't noticed you.</param>
+public readonly record struct Around(float Speed, bool Climbing, bool Indoors, bool InWater, float Kilos, float Threat, bool Sneaking = false, bool Unaware = false);
 
 /// <summary>The state a <see cref="Body"/> is in: breath, sleep, the load on its back, fear, cold and wet. Each has a cause, a cost
 /// and a cure. Wounds are in Wounds.cs, hunger and health in Body.cs.</summary>
@@ -36,19 +37,27 @@ public sealed partial class Body
     public float Quick => MathF.Sqrt(Arms) * (0.65f + 0.35f * MathF.Min(1, Breath / 35));
 
     /// <summary>A blow takes breath, a heavy weapon more of it.</summary>
-    public void Swung(float tires) => Breath = MathF.Max(0, Breath - tires * Rules.BlowsTire * (1 + 0.5f * Burden));
+    public void Swung(float tires, Skill with) => Breath = MathF.Max(0, Breath - tires * Can.Tires(with) * Rules.BlowsTire * (1 + 0.5f * Burden));
 
     /// <summary>Time passes. Asleep, the same clock runs, only faster (<see cref="Main"/> does that).</summary>
     public void Feel(float dt, Around a, bool asleep = false)
     {
         if (Dead) return;
-        float light = MathF.Min(Rules.LightUpTo, Rules.PackHolds - 0.1f);
-        Burden = Math.Clamp((a.Kilos - light) / (Rules.PackHolds - light), 0, 1);
+        float holds = Rules.PackHolds + Can.ExtraKilos, light = MathF.Min(Rules.LightUpTo + Can.ExtraKilos * 0.75f, holds - 0.1f);
+        Burden = Math.Clamp((a.Kilos - light) / (holds - light), 0, 1);
 
         bool sprints = a.Speed > (Rules.Jog + Rules.Sprint) / 2, jogs = !sprints && a.Speed > (Rules.Walk + Rules.Jog) / 2;
         float takes = sprints ? 100 / Rules.SprintSeconds : jogs ? 100 / Rules.JogSeconds : a.Climbing ? 8 : 0;
+        if (sprints || jogs) takes *= Can.RunCost;
+        takes *= Can.Cost;
+        if (!asleep)
+        {
+            Can.Learn(Skill.Running, dt * (sprints ? 0.5f : jogs ? 0.2f : 0));
+            Can.Learn(Skill.Fitness, dt * (sprints ? 0.15f : jogs ? 0.07f : 0));
+            if (a.Speed > 0.4f) { Can.Learn(Skill.Strength, dt * 0.2f * Burden); if (a.Sneaking) Can.Learn(Skill.Sneaking, dt * (a.Unaware ? 1 : 0.08f)); }
+        }
         if (takes > 0) Breath -= dt * takes * (1 + Burden) * (1 + 0.4f * Sleepy) * (1 + 0.5f * Fever);
-        else Breath += dt * 100 / Rules.RecoverSeconds * (a.Speed < 0.4f ? 1 : 0.45f) * (0.4f + 0.6f * Rest / 100) * (1 - 0.4f * Fear);
+        else Breath += dt * 100 / Rules.RecoverSeconds * Can.Recovery * (a.Speed < 0.4f ? 1 : 0.45f) * (0.4f + 0.6f * Rest / 100) * (1 - 0.4f * Fear);
         Breath = Math.Clamp(Breath, 0, 100);
 
         if (!Rules.SleepNeeded.On) Rest = 100;

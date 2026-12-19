@@ -48,7 +48,7 @@ def fetch_tecton():
 fetch_tecton()
 
 FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation", "Assets/UI"]
-FILES = ["GameData/regions.json", "GameData/items.json", "GameData/recipes.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
+FILES = ["GameData/regions.json", "GameData/recipes.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
 
 # Our own additions to the copies. Leaves between the camera and the player are thinned to a veil (buildings are left whole:
 # the player turns the camera). And what fades with distance is measured from where the player is, not from our camera,
@@ -138,6 +138,15 @@ for src in [p for f in FOLDERS for p in (SOURCE / f).rglob("*") if p.is_file()] 
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         copied += 1
+# our own things beside Baltic Drive's, and a picture for each
+things = json.loads((SOURCE / "GameData/items.json").read_text(encoding="utf-8"))
+ours = json.loads((TARGET / "Data/items.json").read_text(encoding="utf-8"))
+things["items"] += ours["items"]
+(TARGET / "GameData/items.json").write_text(json.dumps(things, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+pictures = TARGET / "Assets/UI/icons/items"
+for thing in ours["items"]:
+    if not (pictures / f"{thing['id']}.png").exists():
+        (pictures / f"{thing['id']}.png").write_bytes((pictures / f"{ours['picture']}.png").read_bytes())
 # what is found where: Baltic Drive's lists with ours laid over them
 loot = json.loads((SOURCE / "GameData/loot.json").read_text(encoding="utf-8"))
 loot["containers"].update(json.loads((TARGET / "Data/loot.json").read_text(encoding="utf-8"))["containers"])

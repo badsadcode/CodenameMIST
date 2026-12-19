@@ -27,6 +27,7 @@ namespace Mist;
 /// --rules=folder (the settings file),
 /// --wounds=folder (wounds, bandages, infection, getting up again),
 /// --state=folder (breath, sleep, load, fear, cold and wet),
+/// --skills=folder (learning, books),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -57,6 +58,7 @@ public partial class Main : Node
     private Job? _using;       // what your hands are busy with
     private Waters _waters = null!;
     private Horde _horde = null!;
+    private SkillsScreen _skills = null!;
     private (double X, double Z) _start;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
@@ -68,14 +70,14 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
         if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
         // tests run by the normal rules, whatever the player has changed
         if (_scripted) Rules.Normal(); else _news = Rules.Open(ProjectSettings.GlobalizePath("user://sandbox.json")) ?? "";
-        _feels = !_scripted || _args.ContainsKey("needs") || _args.ContainsKey("state") || _args.ContainsKey("duels");
+        _feels = !_scripted || _args.ContainsKey("needs") || _args.ContainsKey("state") || _args.ContainsKey("skills") || _args.ContainsKey("duels");
         _stash = new Stash(_tests + "stash.json");
         Furniture.Off = _args.ContainsKey("boxes");
         _eye = new Eye(_look);
@@ -130,6 +132,8 @@ public partial class Main : Node
         _words.AddChild(_map);
         _pack = new PackScreen(_stash, Reachable, Use);
         _words.AddChild(_pack);
+        _skills = new SkillsScreen(() => _stash.You);
+        _words.AddChild(_skills);
         _words.MoveChild(_map, -1);
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
@@ -144,6 +148,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
+        else if (_args.TryGetValue("skills", out folder)) _ = SkillsTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -212,12 +217,12 @@ public partial class Main : Node
     /// <summary>Something that takes a moment. Only at its end does anything change; <see cref="Still"/> says if it can go on.</summary>
     private sealed record Job(string What, string Clip, double Whole, Func<bool> Still, Func<string?> Done) { public double Left = Whole, Again = double.MaxValue; }
 
-    private void Start(string what, string clip, double atLeast, Func<bool> still, Func<string?> done)
+    private void Start(string what, string clip, double atLeast, Func<bool> still, Func<string?> done, double quicker = 1)
     {
         if (_you!.Down || _you.Climbing) return;
         if (_using != null || _swing != null) { Tell("One thing at a time."); return; }
         float length = _you.WithHands(clip, 3);
-        _using = new Job(what, clip, Math.Max(length, atLeast) / (Rules.Hands * _stash.You.Deft), still, done) { Again = length };
+        _using = new Job(what, clip, Math.Max(length, atLeast) / (Rules.Hands * _stash.You.Deft * quicker), still, done) { Again = length };
         _you.Busy = true;
     }
 
@@ -227,8 +232,17 @@ public partial class Main : Node
     {
         if (ItemDb.Get(what.Id) is not { } d || Body.Verb(d) is not { } verb) return;
         if (_using == null && _stash.You.Refuse(d, on) is { } no) { Tell(no); return; }
+        if (verb == "read")
+        {
+            Start(what.Id, "Read", Math.Max(0.1, Rules.ReadingSeconds), () => _pack.Reaches(from) && (_you!.Moved with { Y = 0 }).Length() < 0.4f, () =>
+            {
+                _stash.You.Can.Read.Add(what.Id); _stash.Save();
+                return $"You've read it. You'll learn {Skills.Name(Skills.Books[what.Id].Of).ToLowerInvariant()} quicker now.";
+            });
+            return;
+        }
         Start(what.Id, verb switch { "eat" => "Eat", "drink" => "Drink", _ => d.Id == "painkillers" ? "Drink" : (on ?? _stash.You.Needs(d.Id))?.At is Part.LeftLeg or Part.RightLeg ? "BandageLeg" : "BandageArm" },
-            verb == "use" && d.Id != "painkillers" ? 4 : 0, () => _pack.Reaches(from), () => _stash.Use(from, what, on));
+            verb == "use" && d.Id != "painkillers" ? 4 : 0, () => _pack.Reaches(from), () => _stash.Use(from, what, on), verb == "use" ? _stash.You.Can.Aid : 1);
     }
 
     private void StopUsing()
@@ -240,6 +254,13 @@ public partial class Main : Node
     private void Needs(double delta)
     {
         var b = _stash.You;
+        b.Can.Learns = _feels;
+        _you!.Fast = b.Can.Legs; _you.Stealth = b.Can.Stealth;
+        while (b.Can.Rose.TryDequeue(out var up))
+        {
+            Tell($"{Skills.Name(up.Of)} {up.Level}: {b.Can.Does(up.Of)}.");
+            if (up.Of == Skill.Strength) _stash.Refit();
+        }
         if (_feels && !Night(delta))
         {
             float speed = _you!.Down ? 0 : (_you.Moved with { Y = 0 }).Length();
@@ -268,7 +289,7 @@ public partial class Main : Node
     /// <summary>Tests of other things don't get hungry, tired or afraid.</summary>
     private bool _feels;
     private double _lookAbout;
-    private bool _inWater;
+    private bool _inWater, _unaware;
     private float _threat;
 
     /// <summary>What's round you, for how you feel: the slower questions a few times a second.</summary>
@@ -277,11 +298,11 @@ public partial class Main : Node
         if ((_lookAbout -= delta) <= 0)
         {
             _lookAbout = 0.25;
-            _threat = _horde.Threat();
+            _threat = _horde.Threat(); _unaware = _horde.Unaware(15);
             var (x, y, z) = WorldOrigin.ToWorld(_you!.GlobalPosition);
             _inWater = _rooms.Here == null && _world.Water(x, z) > y + 0.25;       // (not a number on dry land: never more)
         }
-        return new Around(speed, _you!.Climbing, _rooms.Here != null, _inWater, _stash.Pack.Weight, _threat);
+        return new Around(speed, _you!.Climbing, _rooms.Here != null, _inWater, _stash.Pack.Weight, _threat, _you.Sneaking, _unaware);
     }
 
     /// <summary>G: fills, drinks or boils, whichever the place and the backpack call for.</summary>
@@ -375,6 +396,7 @@ public partial class Main : Node
             case Key.I or Key.H: _pack.Show(null); break;
             case Key.G: Water(); break;
             case Key.Z: LieDown(); break;
+            case Key.K: _pack.Hide(); _skills.Visible = true; break;
             case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
             case Key.Space when _horde.InFront(Hands.Reach).Count > 0: Strike(shove: true); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
@@ -435,7 +457,7 @@ public partial class Main : Node
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Left mouse hit   Q E turn   Wheel distance   F torch   R search   I backpack   M map   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Left mouse hit   Q E turn   Wheel distance   F torch   R search   I backpack   K skills   M map   1-4 the air   Tab look menu";
         }
     }
 

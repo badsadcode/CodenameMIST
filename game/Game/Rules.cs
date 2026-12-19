@@ -81,6 +81,24 @@ public static class Rules
     public static readonly Rule IndoorsWarmer = Number("degrees_warmer_indoors", 8, 0, 50, "How much warmer it is in a building.");
     public static readonly Rule ColdHurts = Number("cold_hurts", 1, 0, 10, "How fast real cold takes your health (times the normal).");
 
+    private static readonly bool _skills = Group("skills", "Learning. Every level of a skill takes half as much again as the one before");
+    public static readonly Rule Learning = Number("learning", 1, 0, 1000, "How fast you learn everything (times the normal). 0: not at all.");
+    public static readonly Rule LearnFitness = Number("fitness", 1, 0, 1000, "Fitness: running and fighting. Less breath lost, quicker back.");
+    public static readonly Rule LearnStrength = Number("strength", 1, 0, 1000, "Strength: fighting and carrying. More kilos, harder blows.");
+    public static readonly Rule LearnRunning = Number("running", 1, 0, 1000, "Running.");
+    public static readonly Rule LearnSneaking = Number("sneaking", 1, 0, 1000, "Sneaking, most of all near those who haven't noticed you.");
+    public static readonly Rule LearnAxes = Number("axes", 1, 0, 1000, "Axes.");
+    public static readonly Rule LearnBlunt = Number("blunt_weapons", 1, 0, 1000, "Hammers and saucepans.");
+    public static readonly Rule LearnBlades = Number("blades", 1, 0, 1000, "Knives, scissors, screwdrivers.");
+    public static readonly Rule LearnBrawling = Number("brawling", 1, 0, 1000, "Shoving and kicking.");
+    public static readonly Rule LearnFirstAid = Number("first_aid", 1, 0, 1000, "First aid: dressing your wounds.");
+    public static readonly Rule LearnSearching = Number("searching", 1, 0, 1000, "Searching furniture nobody has searched.");
+    public static readonly Rule BooksHelp = Number("books_help", 3, 1, 100, "How much faster you learn what you have read about.");
+    public static readonly Rule ReadingSeconds = Number("reading_seconds", 20, 0, 10000, "How long a book takes to read.");
+    public static readonly Rule StartFitness = Number("start_fitness", 5, 0, 10, "The fitness somebody new has. At 5 it changes nothing.");
+    public static readonly Rule StartStrength = Number("start_strength", 5, 0, 10, "The strength somebody new has. At 5 it changes nothing.");
+    public static readonly Rule SkillsKept = Number("kept_by_the_next", 0, 0, 1, "The share of what you have learnt that whoever comes after you knows too.");
+
     private static readonly bool _backpack = Group("backpack", "What you can carry");
     public static readonly Rule PackCols = Number("squares_across", 8, 3, 20, "Squares across (whole numbers).");
     public static readonly Rule PackRows = Number("squares_down", 6, 3, 14, "Squares down (whole numbers).");
@@ -94,6 +112,7 @@ public static class Rules
     public static readonly Rule LootDrink = Number("drink", 1, 0, 10, "Drinks.");
     public static readonly Rule LootMedical = Number("medicine", 1, 0, 10, "Bandages, painkillers, first aid.");
     public static readonly Rule LootTools = Number("tools", 1, 0, 10, "Tools, and so weapons, matches and torches.");
+    public static readonly Rule LootBooks = Number("skill_books", 1, 0, 10, "Books to learn from.");
     public static readonly Rule LootOther = Number("other", 1, 0, 10, "Everything else: books, cloth, nails, empty bottles.");
     public static readonly Rule FoodSpoil = Number("food_spoils", 1, 0, 100, "How fast food goes off. 1: a day of freshness is an hour of play. 0: never.");
 

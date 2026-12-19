@@ -23,6 +23,8 @@ public sealed class Wound
     public string Bandage = "";
     /// <summary>0 fresh to 1 filthy.</summary>
     public float Worn;
+    /// <summary>How well it was dressed: 1, or more by somebody who knows how.</summary>
+    public float Care = 1;
 
     public bool Bleeds => Blood > 0 && Bandage == "";
     public bool Festers => Dirt >= 0.5f;
@@ -114,7 +116,7 @@ public sealed partial class Body
             else { w.Worn = MathF.Min(1, w.Worn + min / 60); if (w.BandageDirty) w.Dirt += min / 25 * Rules.Dirt; else w.Dirt -= min / 60; }
             w.Dirt = Math.Clamp(w.Dirt, 0, 1);
             if (w.Festers) { Health -= 1.2f * (w.Dirt - 0.3f) * Rules.Dirt * min; if (Health <= 0) _cause = "a dirty wound"; }
-            if (!w.Festers) w.Open -= min / (heals * Rules.Severity) * Rules.Heals * (w.Bandage == "" ? 0.5f : 1) * (Food > 30 && Water > 30 ? 1 : 0.5f);
+            if (!w.Festers) w.Open -= min / (heals * Rules.Severity) * Rules.Heals * (w.Bandage == "" ? 0.5f : w.Care) * (Food > 30 && Water > 30 ? 1 : 0.5f);
         }
         Wounds.RemoveAll(w => w.Open <= 0);
         if (!Infected) return;
@@ -163,9 +165,10 @@ public sealed partial class Body
         if (d.Id == "painkillers") { Painless = 600; return "You swallow a painkiller. It'll be better in a moment."; }
         var w = on ?? Needs(d.Id)!;
         string where = Wound.Name(w.At);
+        Can.Learn(Skill.FirstAid, d.Id == "disinfectant" ? 8 : w.Care > 1 || w.Bandage != "" ? 5 : 12);
         if (d.Id is "disinfectant" or "medkit") w.Dirt = 0;
         if (d.Id == "disinfectant") return $"You clean the wound on your {where}. It burns.";
-        w.Bandage = d.Id; w.Worn = Dressings[d.Id]; w.Dirt = MathF.Min(1, w.Dirt + Dressings[d.Id] * 0.3f);
+        w.Bandage = d.Id; w.Worn = Dressings[d.Id]; w.Care = Can.Care; w.Dirt = MathF.Min(1, w.Dirt + Dressings[d.Id] * 0.3f);
         if (d.Id == "medkit") Healing += 20 * Rules.BandageHeals;
         return d.Id switch
         {

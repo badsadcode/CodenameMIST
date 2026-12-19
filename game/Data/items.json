@@ -1,0 +1,312 @@
+{
+ "_about": "Our own things, added to Baltic Drive's by tools/borrow.py (run it after changing this). A book's picture is a copy of 'picture'.",
+ "picture": "book_poradnik_przetrwania",
+ "items": [
+  {
+   "id": "book_fitness_1",
+   "name": "Gimnastyka na co dzień (fitness I)",
+   "plural": "copies of Gimnastyka na co dzień",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Gimnastyka na co dzień"
+  },
+  {
+   "id": "book_fitness_2",
+   "name": "Trening wydolności (fitness II)",
+   "plural": "copies of Trening wydolności",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Trening wydolności"
+  },
+  {
+   "id": "book_strength_1",
+   "name": "Siła w domu (strength I)",
+   "plural": "copies of Siła w domu",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Siła w domu"
+  },
+  {
+   "id": "book_strength_2",
+   "name": "Wielkie ciężary (strength II)",
+   "plural": "copies of Wielkie ciężary",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Wielkie ciężary"
+  },
+  {
+   "id": "book_running_1",
+   "name": "Zaczynamy biegać (running I)",
+   "plural": "copies of Zaczynamy biegać",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Zaczynamy biegać"
+  },
+  {
+   "id": "book_running_2",
+   "name": "Długi dystans (running II)",
+   "plural": "copies of Długi dystans",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Długi dystans"
+  },
+  {
+   "id": "book_sneaking_1",
+   "name": "Harcerskie podchody (sneaking I)",
+   "plural": "copies of Harcerskie podchody",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Harcerskie podchody"
+  },
+  {
+   "id": "book_sneaking_2",
+   "name": "Zwiad i maskowanie (sneaking II)",
+   "plural": "copies of Zwiad i maskowanie",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Zwiad i maskowanie"
+  },
+  {
+   "id": "book_axes_1",
+   "name": "Drwal amator (axes I)",
+   "plural": "copies of Drwal amator",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Drwal amator"
+  },
+  {
+   "id": "book_axes_2",
+   "name": "Siekiera bez tajemnic (axes II)",
+   "plural": "copies of Siekiera bez tajemnic",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Siekiera bez tajemnic"
+  },
+  {
+   "id": "book_blunt_1",
+   "name": "Młotek w dobrych rękach (blunt I)",
+   "plural": "copies of Młotek w dobrych rękach",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Młotek w dobrych rękach"
+  },
+  {
+   "id": "book_blunt_2",
+   "name": "Ciężka ręka (blunt II)",
+   "plural": "copies of Ciężka ręka",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Ciężka ręka"
+  },
+  {
+   "id": "book_blades_1",
+   "name": "Nóż w kuchni i w lesie (blades I)",
+   "plural": "copies of Nóż w kuchni i w lesie",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Nóż w kuchni i w lesie"
+  },
+  {
+   "id": "book_blades_2",
+   "name": "Szkoła noża (blades II)",
+   "plural": "copies of Szkoła noża",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Szkoła noża"
+  },
+  {
+   "id": "book_brawling_1",
+   "name": "Samoobrona dla każdego (brawling I)",
+   "plural": "copies of Samoobrona dla każdego",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Samoobrona dla każdego"
+  },
+  {
+   "id": "book_brawling_2",
+   "name": "Walka wręcz (brawling II)",
+   "plural": "copies of Walka wręcz",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Walka wręcz"
+  },
+  {
+   "id": "book_first_aid_2",
+   "name": "Chirurgia polowa (first aid II)",
+   "plural": "copies of Chirurgia polowa",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Chirurgia polowa"
+  },
+  {
+   "id": "book_searching_2",
+   "name": "Sztuka szukania (searching II)",
+   "plural": "copies of Sztuka szukania",
+   "category": "book",
+   "weight": 0.4,
+   "stack": 1,
+   "size": [
+    1,
+    2
+   ],
+   "tags": [
+    "tinder",
+    "paper"
+   ],
+   "name_pl": "Sztuka szukania"
+  }
+ ]
+}

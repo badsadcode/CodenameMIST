@@ -58,8 +58,8 @@ public sealed partial class Horde : Node3D
         Asleep = You.Frozen;
         if (Asleep) return;
         float v = (You.Moved with { Y = 0 }).Length();
-        Loudness = You.Down ? 0 : You.Climbing ? 10 : v < 0.2f ? 0 : You.Sneaking ? Rules.HearSneak
-            : v > (Rules.Jog + Rules.Sprint) / 2 ? Rules.HearSprint : v > (Rules.Walk + Rules.Jog) / 2 ? Rules.HearJog : Rules.HearWalk;
+        Loudness = You.Down ? 0 : You.Climbing ? 10 : v < 0.2f ? 0 : You.Sneaking ? Rules.HearSneak * You.Stealth
+            : v > (Rules.Jog + Rules.Sprint) / 2 ? Rules.HearSprint : v > (Rules.Walk + Rules.Jog) / 2 ? Rules.HearJog : Rules.HearWalk * (0.5f + 0.5f * You.Stealth);
         if (!You.Down && (_steps.Count == 0 || _steps[^1].At.DistanceTo(You.GlobalPosition) > 0.6f))
         {
             _steps.Add((You.GlobalPosition, You.Through));
@@ -251,6 +251,9 @@ public sealed partial class Horde : Node3D
 
     /// <summary>Is anybody after you within so many metres?</summary>
     public bool Hunted(float within) => _all.Any(i => i.Now == Infected.State.Chase && i.GlobalPosition.DistanceTo(You.GlobalPosition) < within);
+
+    /// <summary>Is there one within so many metres who hasn't noticed you?</summary>
+    public bool Unaware(float within) => _all.Any(i => i.Now is Infected.State.Wander or Infected.State.Search && i.GlobalPosition.DistanceTo(You.GlobalPosition) < within);
 
     /// <summary>How frightening it is here: those after you, the nearer the worse, and those you see. Your own old face counts double.</summary>
     public float Threat()

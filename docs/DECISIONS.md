@@ -139,6 +139,13 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D55, 19 Dec 2026. Breath balances the weapons**: four at once, ten fights each, leave 68 health and 43 breath with an axe, 86 and 35
   with a hammer, 53 and 67 with a knife. Enough for four, not for the next four. Bare hands win six of ten.
 - **D56, 19 Dec 2026. Spark's interface art is in** (the second of two sets: it reads better small): badoodles, body, frames, map crosses.
+- **D57, 19 Dec 2026. Skills** (Tom: "Do skills first"): ten, 0 to 10, learnt by doing: fitness, strength, running, sneaking, axes, blunt
+  weapons, blades, brawling, first aid, searching. Only what changes something today; cooking, carpentry and the rest come with what
+  they're for. Fitness and strength start at 5, where they change nothing, so somebody new is exactly as before. Each level takes half
+  as much again as the last: a weapon's first takes about 4 kills, the fifth 53, the tenth 523.
+- **D58, 19 Dec 2026. Books don't teach, they make you learn three times faster**, up to level 4 (first volume) or from 3 to 8 (second;
+  too hard before). Twenty, with Polish titles of our own; 170 of them in the 53 buildings round the start. Reading takes 20 seconds, standing still, and the book stays.
+- **D59, 19 Dec 2026. Whoever comes after you starts anew**; `kept_by_the_next` can give them a share. Every skill has its own speed.
 
 ## Open
 

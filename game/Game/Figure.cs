@@ -54,6 +54,8 @@ public sealed partial class Figure : CharacterBody3D
     /// <summary>How much of the usual pace is left (1: all), and whether there's breath for a sprint.</summary>
     public float Strength = 1;
     public bool CanSprint = true, CanJog = true;
+    /// <summary>What practice does for running (1: nothing), and how far off you are seen and heard (1: as anybody).</summary>
+    public float Fast = 1, Stealth = 1;
     /// <summary>Hands full (eating): walking pace only.</summary>
     public bool Busy;
     /// <summary>Lying where you fell.</summary>
@@ -122,7 +124,7 @@ public sealed partial class Figure : CharacterBody3D
     private float Pace(Vector3 way)
     {
         if (Aiming) return Strength * (Sneaking ? Sneak : AimWalk) * Mathf.Lerp(0.75f, 1f, Mathf.Clamp(way.Dot(Facing), 0, 1));
-        return Strength * (Sneaking ? Sneak : Busy ? Walk : Sprinting && CanSprint ? Sprint : (Jogging || Sprinting) && CanJog ? Jog : Walk);
+        return Strength * (Sneaking ? Sneak : Busy ? Walk : Sprinting && CanSprint ? Sprint * Fast : (Jogging || Sprinting) && CanJog ? Jog * Fast : Walk);
     }
 
     // ---- over fences -------------------------------------------------------------------------------------------------
