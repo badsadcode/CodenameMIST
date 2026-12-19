@@ -29,6 +29,9 @@ public sealed partial class Rooms : Node3D
     /// <summary>Every building nearby that can have an inside, told by the map's workers: its shell and origin in the world.</summary>
     public static readonly ConcurrentDictionary<string, (Shell Shell, double X, double Z)> Known = new();
 
+    /// <summary>The map, to tell a building's own eaves from its neighbour's wall.</summary>
+    public BalticDrive.Map.MapWorld World = null!;
+
     private const float Near = 24, Far = 48, Margin = 2.6f;
     private const int MaskSide = 256;
     private const uint Layer = 1u << 17;        // what street lamps without shadows must not light through the walls
@@ -43,13 +46,15 @@ public sealed partial class Rooms : Node3D
         public required ImageTexture Mask;
         /// <summary>The corner and size of the mask, in metres from the building's origin.</summary>
         public required Vector2 MaskAt, MaskSize;
+        /// <summary>The furniture models, by storey: only the storey you're on is drawn.</summary>
+        public readonly List<(int Storey, MultiMeshInstance3D Show)> Pieces = new();
         public float Distance;
         public NVec3 ToBuilding(Vector3 p) => new(p.X - Node.Position.X, p.Y, p.Z - Node.Position.Z);
         public Vector3 ToScene(NVec3 p) => new(p.X + Node.Position.X, p.Y, p.Z + Node.Position.Z);
     }
 
     private sealed record Ready(string Id, InteriorModel? Model, double X, double Z, List<(string Role, Vector3[] V, Vector3[] N, Vector2[] Uv)> Surfaces,
-        Vector3[] Walls, byte[] Mask, Vector2 MaskAt, Vector2 MaskSize, string Why);
+        Vector3[] Walls, Dictionary<(string Model, int Storey), List<Transform3D>> Pieces, byte[] Mask, Vector2 MaskAt, Vector2 MaskSize, string Why);
 
     private readonly Dictionary<string, Inside> _loaded = new();
     private readonly HashSet<string> _asked = new();
@@ -58,7 +63,7 @@ public sealed partial class Rooms : Node3D
     private readonly Queue<(Inside In, ArrayMesh Mesh, (string Role, Vector3[] V, Vector3[] N, Vector2[] Uv) S)> _uploads = new();
     private readonly Dictionary<string, ShaderMaterial> _materials = new();
     private Shader _solid = null!, _glass = null!;
-    private ShaderMaterial _facade = null!;
+    private ShaderMaterial _facade = null!, _painted = null!;
     private double _scan;
     private float _cut;
     private Inside? _cutting;
@@ -78,6 +83,9 @@ public sealed partial class Rooms : Node3D
         Name = "Rooms";
         _solid = GD.Load<Shader>("res://Game/Air/room.gdshader");
         _glass = new Shader { Code = _solid.Code.Replace("//GLASS", "ALPHA = strength; ROUGHNESS = 0.1;") };
+        _painted = new ShaderMaterial { Shader = _solid };
+        _painted.SetShaderParameter("painted", true);
+        Furniture.Load();
         _facade = GD.Load<ShaderMaterial>("res://Shaders/building.tres");
         Whole();
     }
@@ -141,6 +149,12 @@ public sealed partial class Rooms : Node3D
         {
             i.Node.Visible = i == _cutting || i.Distance < 9;        // through an open door you see the hall
             i.Mesh.SetInstanceShaderParameter("cut_y", i == _cutting ? _cut : 1e6f);
+            int seen = i == _cutting ? Storey : 0;
+            foreach (var (storey, show) in i.Pieces)
+            {
+                show.Visible = storey == seen;
+                if (show.Visible) show.SetInstanceShaderParameter("cut_y", i == _cutting ? _cut : 1e6f);
+            }
         }
         Doors(you);
     }
@@ -207,7 +221,7 @@ public sealed partial class Rooms : Node3D
             int from = _from;
             Task.Run(() =>
             {
-                var r = Make(id, k.Shell, k.X, k.Z);
+                var r = Make(World, id, k.Shell, k.X, k.Z);
                 if (from == _from) _ready.Enqueue(r);
             });
         }
@@ -230,16 +244,24 @@ public sealed partial class Rooms : Node3D
     }
 
     /// <summary>Worker thread: asks Tecton for the rooms and lays them out for Godot.</summary>
-    private static Ready Make(string id, Shell shell, double x, double z)
+    private static Ready Make(BalticDrive.Map.MapWorld world, string id, Shell shell, double x, double z)
     {
         InteriorModel? m = null;
         string why = "";
         try { m = InteriorGenerator.Generate(shell, out why); }
         catch (Exception e) { why = e.Message; }
-        if (m == null) return new Ready(id, null, x, z, new(), Array.Empty<Vector3>(), Array.Empty<byte>(), default, default, why);
+        if (m == null) return new Ready(id, null, x, z, new(), Array.Empty<Vector3>(), new(), Array.Empty<byte>(), default, default, why);
 
         var parts = new List<BadBuilding.Geometry.Mesh> { m.Mesh };
-        parts.AddRange(m.Furniture.Select(f => f.Shape));
+        var pieces = new Dictionary<(string, int), List<Transform3D>>();
+        var rooms = m.Rooms.ToDictionary(r => r.Id);
+        foreach (var f in m.Furniture)
+        {
+            var set = Furniture.Arrange(f, m.Frame, rooms.GetValueOrDefault(f.Room));
+            if (set == null) { parts.Add(f.Shape); continue; }
+            int storey = m.StoreyAt(f.Floor + 0.1f);
+            foreach (var p in set) (pieces.TryGetValue((p.Model, storey), out var l) ? l : pieces[(p.Model, storey)] = new()).Add(p.At);
+        }
         var surfaces = new List<(string, Vector3[], Vector3[], Vector2[])>();
         foreach (string role in parts.SelectMany(p => p.Groups.Keys).Distinct())
         {
@@ -263,7 +285,7 @@ public sealed partial class Rooms : Node3D
         }
 
         var walls = new Vector3[m.Colliders.Count * 36];
-        int f = 0;
+        int n3 = 0;
         foreach (var c in m.Colliders)
         {
             Vector3 ax = new(c.AxisX.X, c.AxisX.Y, c.AxisX.Z), ay = new(c.AxisY.X, c.AxisY.Y, c.AxisY.Z), o = new(c.Centre.X, c.Centre.Y, c.Centre.Z);
@@ -271,7 +293,7 @@ public sealed partial class Rooms : Node3D
             ax *= c.Half.X; ay *= c.Half.Y;
             Vector3 At(int i) => o + ((i & 1) != 0 ? ax : -ax) + ((i & 2) != 0 ? ay : -ay) + ((i & 4) != 0 ? az : -az);
             foreach (var (a, b, d, e) in new[] { (0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3) })
-                foreach (int i in new[] { a, b, d, a, d, e }) walls[f++] = At(i);
+                foreach (int i in new[] { a, b, d, a, d, e }) walls[n3++] = At(i);
         }
 
         // where the facade belongs to this building: its outline and its balconies, as a small picture for the shaders
@@ -282,7 +304,9 @@ public sealed partial class Rooms : Node3D
             for (int i = 0; i < MaskSide; i++)
             {
                 var p = low + new NVec2((i + 0.5f) / MaskSide * size.X, (j + 0.5f) / MaskSide * size.Y);
-                bool on = From(m.Footprint, p.X, p.Y) < 0.35f;
+                float away = From(m.Footprint, p.X, p.Y);
+                // the eaves and gutters hang out further than the walls; only where no other building stands
+                bool on = away < 0.35f || away < 1.1f && !world.InBuilding(x + p.X, z + p.Y, 0.05f);
                 foreach (var b in m.Balconies)
                 {
                     if (on) break;
@@ -292,7 +316,7 @@ public sealed partial class Rooms : Node3D
                 }
                 mask[j * MaskSide + i] = on ? (byte)255 : (byte)0;
             }
-        return new Ready(id, m, x, z, surfaces, walls, mask, new Vector2(low.X, low.Y), new Vector2(size.X, size.Y), "");
+        return new Ready(id, m, x, z, surfaces, walls, pieces, mask, new Vector2(low.X, low.Y), new Vector2(size.X, size.Y), "");
     }
 
     private void Build(Ready r)
@@ -314,6 +338,14 @@ public sealed partial class Rooms : Node3D
             Id = r.Id, Model = m, X = r.X, Z = r.Z, Node = node, Mesh = show, MaskAt = r.MaskAt, MaskSize = r.MaskSize, Distance = 20,
             Mask = ImageTexture.CreateFromImage(Image.CreateFromData(MaskSide, MaskSide, false, Image.Format.L8, r.Mask)),
         };
+        foreach (var ((model, storey), list) in r.Pieces)
+        {
+            var many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Furniture.Get(model).Mesh, InstanceCount = list.Count };
+            for (int i = 0; i < list.Count; i++) many.SetInstanceTransform(i, list[i]);
+            var all = new MultiMeshInstance3D { Multimesh = many, MaterialOverride = _painted, Layers = Layer, Visible = false };
+            node.AddChild(all);
+            made.Pieces.Add((storey, all));
+        }
         _loaded[r.Id] = made;
         foreach (var s in r.Surfaces) _uploads.Enqueue((made, mesh, s));
         Log.Info("Rooms", $"{r.Id}: {m.Rooms.Count} rooms on {m.Levels} storeys, {m.Furniture.Count} pieces of furniture");

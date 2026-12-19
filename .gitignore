@@ -7,6 +7,9 @@ game/Shaders/
 game/GameData/
 lib/Tecton/
 
+# What Tom drops in for us; what is used is copied into game/ with its credit
+Inbox/
+
 # Build output
 .godot/
 bin/

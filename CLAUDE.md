@@ -17,6 +17,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Rooms.cs` and `Air/room.gdshader`: buildings you can walk into. Tecton makes the insides; the game uses the fixed version named
   in `tools/borrow.py` (fetched into `lib/Tecton`, not in git). Never edit it here, never point at Tecton's working folder; mistakes go in `TECTON_FIXES` there and
   in `docs/FOR_TECTON.md`.
+- `Furniture.cs`: which models stand for which of Tecton's furniture. After changing it: `-- --pieces=<folder> --bright` (does it fit,
+  and a picture of each kind).
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

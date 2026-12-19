@@ -6,6 +6,7 @@ render_mode cull_disabled, diffuse_burley;
 // Shadows keep the whole building, so rooms stay as dark as rooms are.
 
 uniform vec3 colour = vec3(0.6);      // linear
+uniform bool painted = false;         // furniture models carry their colours in their corners
 uniform float strength = 1.0;         // alpha, for glass (GLASS below)
 uniform float rough = 0.9;
 uniform float metal = 0.0;
@@ -35,7 +36,7 @@ void fragment() {
 			if (open * 0.95 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
 		}
 	}
-	vec3 c = colour;
+	vec3 c = painted ? COLOR.rgb : colour;
 	vec2 m = UV;
 	if (finish == 1) {
 		float row = floor(m.x / 0.11);

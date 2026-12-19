@@ -55,8 +55,17 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D25, 19 Dec 2026. Baltic Drive stays on the old BadBuilding** until Tecton is more polished. (Tom) So the two games' buildings can
   differ for now, and Baltic Drive keeps the shrunken openings of D22. Nothing to do from here; the mend is in
   `docs/FOR_TECTON.md` should the old copy ever want it.
+- **D26, 19 Dec 2026. Real furniture** from the pack Tom gave (101 low-poly models, `game/Props/Furniture`). Tecton still decides what
+  stands where; `Game/Furniture.cs` puts models, or small sets of them, into the same space, and keeps Tecton's own shape where
+  nothing suits (coat racks, pews, altars, vehicles). A flat's chairs and kitchen match, and stay the same every visit.
+- **D27, 19 Dec 2026. No television sets**: the pack's don't look right. (Tom) Living rooms get the low cabinet without one.
+- **D28, 19 Dec 2026. Shop shelves are bare** with the new models, where Tecton drew goods. It suits the story; searching will decide
+  what is left on them.
 
 ## Open
+
+- **When a building hides you.** Turning the camera (D10) isn't enough in the dense parts of Warsaw. Tom tried it there and wants to
+  think; left as it is for now.
 
 - **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
   (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's

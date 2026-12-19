@@ -18,6 +18,8 @@ namespace Mist;
 /// --kerbs (kerbs and walls), --fences=folder (goes over real fences), --atlas=folder (the map and a jump across Poland),
 /// --rooms=folder (into the nearest block of flats, up its stairs, and out again),
 /// --lines=folder (the same places with each kind of outline, and what each costs),
+/// --bright (with any of these: light and close, to see how things stand),
+/// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
 public partial class Main : Node
@@ -47,8 +49,9 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines" }.Any(_args.ContainsKey);
-        _look = _scripted ? new Look { Keep = false } : Look.Load();
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces" }.Any(_args.ContainsKey);
+        _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
+        Furniture.Off = _args.ContainsKey("boxes");
         _eye = new Eye(_look);
         AddChild(_eye);
         Words();
@@ -80,6 +83,7 @@ public partial class Main : Node
         }).CallDeferred();
         _rooms = new Rooms();
         _you = new Figure();
+        _rooms.World = _world;
         _night = new Night();
         foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _night, _you }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
@@ -94,6 +98,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("rooms", out folder)) _ = RoomsTest(folder);
         else if (_args.TryGetValue("open", out folder)) _ = OpenTest(folder);
         else if (_args.TryGetValue("lines", out folder)) _ = LinesTest(folder);
+        else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
 
