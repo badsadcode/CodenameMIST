@@ -130,6 +130,64 @@ public sealed class Stash
         return n;
     }
 
+    // ---- water ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>What's left in each tap that was tried, in half bottles.</summary>
+    private readonly Dictionary<string, int> _taps = new();
+
+    /// <summary>What a tap held before anybody touched it (half bottles): nothing comes down the pipes any more, only what stayed
+    /// in them. Two in five are dry.</summary>
+    public static int TapHeld(string key) => (BadBuilding.Generation.Rng.Fnv1a("tap " + key) % 20) switch { < 8 => 0, < 11 => 1, < 15 => 2, < 18 => 4, _ => 5 };
+    /// <summary>Null: never tried.</summary>
+    public int? TapLeft(string key) => _taps.TryGetValue(key, out int n) ? n : null;
+
+    /// <summary>Takes up to so many half bottles out of a tap; returns how many came.</summary>
+    private int Run(string tap, int halves)
+    {
+        int left = _taps.TryGetValue(tap, out int n) ? n : TapHeld(tap), got = Math.Min(left, halves);
+        _taps[tap] = left - got;
+        Touch();
+        return got;
+    }
+
+    public int EmptyBottles => Pack.Count("empty_bottle");
+    /// <summary>Is there something to light a cooker with?</summary>
+    public bool HasFire => Pack.CountMatching("tag:fire") > 0;
+
+    /// <summary>One thing in the backpack becomes another where it lies (an empty bottle a full one). Says why not.</summary>
+    private string? Turn(string from, string into)
+    {
+        int i = Pack.Stacks.FindIndex(s => s.Id == from);
+        if (i < 0) return "It isn't there any more.";
+        var (was, will) = (ItemDb.Def(from), ItemDb.Def(into));
+        if (Pack.Weight - was.Weight + will.Weight > Pack.MaxWeight) return $"Too heavy: the backpack holds {PackHolds:0} kg.";
+        if (Pack.Stacks[i].Count != 1 || (was.W, was.H) != (will.W, will.H)) return "There's no room for that.";
+        Pack.Stacks[i] = Pack.Stacks[i] with { Id = into, Made = -1 };
+        Touch();
+        return null;
+    }
+
+    /// <summary>Fills an empty bottle: from a tap (its name), or else from where water never ends. Returns what to say.</summary>
+    public string Fill(string? tap, bool clean)
+    {
+        // a tap's last half isn't worth a bottle: it's for drinking
+        if (tap != null && (TapLeft(tap) ?? TapHeld(tap)) < 2) return Run(tap, 0) == 0 && TapLeft(tap) == 0 ? "The tap coughs. Nothing comes." : "Only a trickle: enough for a drink, not for a bottle.";
+        if (Turn("empty_bottle", clean ? "water" : "dirty_water") is { } no) return no;
+        if (tap != null) Run(tap, 2);
+        return clean ? "You fill a bottle with clean water." : "You fill a bottle. Boil it before you drink it.";
+    }
+
+    /// <summary>Drinks straight from it. Returns what to say.</summary>
+    public string Drink(string? tap, bool clean)
+    {
+        if (tap != null && Run(tap, 1) == 0) return "The tap coughs. Nothing comes.";
+        string said = You.Gulp(clean);
+        Touch();
+        return said;
+    }
+
+    public string Boil() => !HasFire ? "Nothing to light it with." : Turn("dirty_water", "water") ?? "It boils, then back into the bottle. Safe to drink.";
+
     /// <summary>Eats, drinks or uses one of a pile: it's gone from there and in you, in one go. What it leaves (a bottle) goes back
     /// to the same place if there's room. Returns what to say; null when the thing isn't there any more.</summary>
     public string? Use(Inventory from, ItemStack what)
@@ -176,7 +234,7 @@ public sealed class Stash
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -187,7 +245,7 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -210,6 +268,7 @@ public sealed class Stash
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
             if (You.Dead) You = new Body();       // the game was left on the last page: their things lie where they fell
+            if (doc.RootElement.TryGetProperty("Taps", out var taps)) foreach (var t in taps.EnumerateObject()) _taps[t.Name] = t.Value.GetInt32();
             if (doc.RootElement.TryGetProperty("Gone", out var gone)) Gone.AddRange(gone.Deserialize<List<Gone>>()!);
             Read(doc.RootElement.GetProperty("Pack"), Pack);
             foreach (var o in doc.RootElement.GetProperty("Opened").EnumerateObject())

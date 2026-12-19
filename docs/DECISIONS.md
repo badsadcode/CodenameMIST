@@ -84,10 +84,16 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   The things move to the body the moment you die and are saved at once, so leaving on the last page neither loses nor doubles them;
   the game then starts with somebody new. Bodies remember their building and floor and are seen only when that floor is. Crosses
   on the map show where, and pale ones have nothing left. They never go away.
+- **D37, 19 Dec 2026. Water.** (Tom: "Start on water") G does what the place calls for: boil, fill an empty bottle, or drink.
+  A tap gives only what stayed in the pipes: two in five are dry, the others hold half a bottle to two and a half, the same for
+  everybody, and it's remembered. Endless taps would have made thirst pointless. Wells, hand pumps and springs are the real map's,
+  clean and endless. Rivers and lakes are endless and make you ill unless boiled: at any kitchen cooker, with matches or a lighter
+  (not used up), eight seconds. Measured: the taps add 21 minutes of walking to the 7 a flat's bottles hold; food is 21.
 
 ## Open
 
-- **Not there yet:** cooking (dry rice is refused until then), water from taps or rivers for the empty bottles, tin openers.
+- **Not there yet:** cooking (dry rice is refused until then; a cooker only boils water), tin openers, village wells (Baltic Drive
+  adds its own where the map has none), boiling on a fire outdoors.
 
 - **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could
   fill searched wardrobes again. Fine for now; needs an answer before anybody has a save they care about.

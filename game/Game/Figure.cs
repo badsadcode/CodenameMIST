@@ -203,7 +203,8 @@ public sealed partial class Figure : CharacterBody3D
     private float _fallen;
 
     /// <summary>Plays a clip with the upper body while the legs go on walking. Returns its length (s), 0 if there's none.</summary>
-    public float WithHands(string clip) => _tree == null ? 0 : CharacterRig.Act(_tree, clip, true);
+    public float WithHands(string clip, float fallback = 0) => Length(clip) is var l && l > 0 ? l : fallback;
+    private float Length(string clip) => _tree == null ? 0 : CharacterRig.Act(_tree, clip, true);
 
     public void HandsDown() => _tree?.Set("parameters/hit/request", (int)AnimationNodeOneShot.OneShotRequest.FadeOut);
 

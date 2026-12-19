@@ -37,11 +37,11 @@ public partial class Main
             // what the blocks of flats nearby hold, in minutes of walking about
             await Task.Run(() =>
             {
-                var per = new List<(double Food, double Water)>();
+                var per = new List<(double Food, double Water)>(); var pipes = new List<double>();
                 foreach (var k in Rooms.Known.Values.Where(k => k.Shell.Style == "apartments").ToList())
                 {
                     if (InteriorGenerator.Generate(k.Shell, out _) is not { } m) continue;
-                    double food = 0, water = 0; int kitchens = m.Rooms.Count(r => r.Kind == "kitchen");
+                    double food = 0, water = 0, taps = 0; int kitchens = m.Rooms.Count(r => r.Kind == "kitchen");
                     foreach (var (f, tecton) in Rooms.SearchableIn(m))
                     {
                         string? room = m.Rooms.FirstOrDefault(r => r.Id == f.Room)?.Kind;
@@ -49,9 +49,11 @@ public partial class Main
                             if (ItemDb.Get(s.Id) is { } d && Body.Verb(d) is "eat" or "drink" && new Body { Food = 0, Water = 0 }.Refuse(ItemDb.Def(s.Id)) == null && !Freshness.IsRotten(s))
                             { var g = Body.Gives(ItemDb.Def(s.Id), Freshness.Stage(s)); food += g.Food * s.Count; water += g.Water * s.Count; }
                     }
+                    foreach (var f in m.Furniture.Where(Rooms.HasTap)) taps += Stash.TapHeld(FormattableString.Invariant($"{k.X:F0},{k.Z:F0}/{f.Id}")) * 22;
+                    if (kitchens > 0) pipes.Add(taps / kitchens * Body.WaterMinutes / 120);
                     if (kitchens > 0) per.Add((food / kitchens * Body.FoodMinutes / 120, water / kitchens * Body.WaterMinutes / 120));
                 }
-                GD.Print($"[Lasts] a flat holds food for {per.Average(p => p.Food):0} minutes of walking and drink for {per.Average(p => p.Water):0} (over {per.Count} blocks; the poorest {per.Min(p => p.Food):0} and {per.Min(p => p.Water):0})");
+                GD.Print($"[Lasts] a flat holds food for {per.Average(p => p.Food):0} minutes of walking and drink for {per.Average(p => p.Water):0} (over {per.Count} blocks; the poorest {per.Min(p => p.Food):0} and {per.Min(p => p.Water):0}); its taps add {pipes.Average():0} (the poorest {pipes.Min():0})");
             });
 
             // eating with the keys
@@ -69,7 +71,7 @@ public partial class Main
             await Eat("beans");
             Check("E starts eating; nothing gone yet", _using != null && _stash.Pack.Count("beans") == 2);
             Check("E doesn't turn the view then", _eye.Ahead.Dot(ahead) > 0.99f);
-            await Eat("water"); Check("one thing at a time", _using?.What.Id == "beans");
+            await Eat("water"); Check("one thing at a time", _using?.What == "beans");
             Key_(Key.I); await Frames(3);
             _look.Zoom = 14; _eye.Jump();
             _march = _aim = _eye.Right; _you.Sprinting = true; float top = 0;

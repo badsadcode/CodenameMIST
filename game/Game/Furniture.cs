@@ -21,6 +21,9 @@ public static class Furniture
 
     private static readonly Dictionary<string, Model> Models = new();
 
+    /// <summary>A row of kitchen cupboards wider than this has a sink (m).</summary>
+    public const float SinkFrom = 1.45f;
+
     /// <summary>--boxes: Tecton's plain shapes only, to compare looks and speed.</summary>
     public static bool Off;
 
@@ -193,7 +196,7 @@ public static class Furniture
             var row = new List<string>();
             float used = 0;
             void Add(string m) { row.Add(m); used += Models[m].Size.X; }
-            if (s.W > 1.45f) Add("kitchen_sink_draining_counter");
+            if (s.W > SinkFrom) Add("kitchen_sink_draining_counter");
             string stove = Pick(home, "range_gas_white", "range_gas_white", "range_electric_black");
             Add(stove);
             var more = home % 2 == 0 ? new[] { "kitchen_base_cabinet_double", "kitchen_drawers_counter", "kitchen_base_cabinet_narrow" }

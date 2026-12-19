@@ -22,6 +22,7 @@ namespace Mist;
 /// --bright (with any of these: light and close, to see how things stand),
 /// --search=folder (rummages with the real keys and mouse, and counts what is found where),
 /// --needs=folder (hunger, thirst, eating, and the end),
+/// --water=folder (taps, boiling, a riverbank, a well),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -48,7 +49,8 @@ public partial class Main : Node
     private Label _prompt = null!;
     private Signs _signs = null!;
     private TheOnesBefore _bodies = null!;
-    private (Inventory From, ItemStack What, double Left, double Whole)? _using;       // what you're eating
+    private Job? _using;       // what your hands are busy with
+    private Waters _waters = null!;
     private (double X, double Z) _start;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
@@ -60,7 +62,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -101,6 +103,7 @@ public partial class Main : Node
         _you = new Figure();
         _rooms.World = _world;
         _bodies = new TheOnesBefore(_stash, _rooms);
+        _waters = new Waters(_stash, _rooms, _world);
         _night = new Night();
         foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
@@ -123,6 +126,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("lines", out folder)) _ = LinesTest(folder);
         else if (_args.TryGetValue("search", out folder)) _ = SearchTest(folder);
         else if (_args.TryGetValue("needs", out folder)) _ = NeedsTest(folder);
+        else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -176,15 +180,24 @@ public partial class Main : Node
 
     private void Tell(string what) { if (_pack.Visible) _pack.Say(what); else _signs.Say(what); }
 
-    /// <summary>Starts on something: it takes a moment, and only at the end of it is the thing gone.</summary>
+    /// <summary>Something that takes a moment. Only at its end does anything change; <see cref="Still"/> says if it can go on.</summary>
+    private sealed record Job(string What, string Clip, double Whole, Func<bool> Still, Func<string?> Done) { public double Left = Whole, Again = double.MaxValue; }
+
+    private void Start(string what, string clip, double atLeast, Func<bool> still, Func<string?> done)
+    {
+        if (_you!.Down || _you.Climbing) return;
+        if (_using != null) { Tell("One thing at a time."); return; }
+        float length = _you.WithHands(clip, 3);
+        _using = new Job(what, clip, Math.Max(length, atLeast), still, done) { Again = length };
+        _you.Busy = true;
+    }
+
+    /// <summary>Eats, drinks or uses a thing; at the end of it the thing is gone.</summary>
     private void Use(Inventory from, ItemStack what)
     {
-        if (_you!.Down || _you.Climbing || ItemDb.Get(what.Id) is not { } d || Body.Verb(d) is not { } verb) return;
-        if (_using != null) { Tell("One thing at a time."); return; }
-        if (_stash.You.Refuse(d) is { } no) { Tell(no); return; }
-        float length = _you.WithHands(verb switch { "eat" => "Eat", "drink" => "Drink", _ => "BandageArm" });
-        _using = (from, what, length > 0 ? length : 3, length > 0 ? length : 3);
-        _you.Busy = true;
+        if (ItemDb.Get(what.Id) is not { } d || Body.Verb(d) is not { } verb) return;
+        if (_using == null && _stash.You.Refuse(d) is { } no) { Tell(no); return; }
+        Start(what.Id, verb switch { "eat" => "Eat", "drink" => "Drink", _ => "BandageArm" }, 0, () => _pack.Reaches(from), () => _stash.Use(from, what));
     }
 
     private void StopUsing()
@@ -200,11 +213,11 @@ public partial class Main : Node
         _you!.Strength = b.Strength; _you.CanSprint = b.CanSprint;
         if (_using is { } u)
         {
-            if (_you.Climbing || !_pack.Reaches(u.From)) { StopUsing(); Tell("You stop."); }
-            else if ((u.Left -= delta) > 0) _using = u;
-            else { StopUsing(); if (_stash.Use(u.From, u.What) is { } said) Tell(said); }
+            if (_you.Climbing || !u.Still()) { StopUsing(); Tell("You stop."); }
+            else if ((u.Left -= delta) > 0) { if (u.Left > 1 && (u.Again -= delta) <= 0) u.Again = _you.WithHands(u.Clip, 3); }
+            else { StopUsing(); if (u.Done() is { } said) Tell(said); }
         }
-        _signs.Doing = _using is { } n ? (n.What.Id, (float)(1 - n.Left / n.Whole), _eye.OnScreen(_you.Seen + Vector3.Up * 2.1f)) : null;
+        _signs.Doing = _using is { } n ? (n.What, (float)(1 - n.Left / n.Whole), _eye.OnScreen(_you.Seen + Vector3.Up * 2.1f)) : null;
         if (b.Dead && !_you.Down)
         {
             StopUsing(); _pack.Hide(); if (_map.Visible) _map.Toggle();
@@ -214,6 +227,17 @@ public partial class Main : Node
             _signs.Over = where == "" ? "Somewhere in Poland" : char.ToUpperInvariant(where[0]) + where[1..];
             _stash.Died(x, y, z, _you.Rotation.Y, _rooms.Here?.Id ?? "", _rooms.Here != null ? _rooms.Storey : 0);
         }
+    }
+
+    /// <summary>G: fills, drinks or boils, whichever the place and the backpack call for.</summary>
+    private void Water()
+    {
+        if (_waters.Now is not { } w || _pack.Visible && _using == null && w.Does == Waters.What.Nothing) return;
+        if (w.Does == Waters.What.Nothing) { if (w.Why != "") Tell(w.Why); return; }
+        bool Same() => _waters.Now is { } n && n.Place == w.Place;
+        if (w.Does == Waters.What.Boil) Start("boil", "StirPot", 8, Same, _stash.Boil);
+        else if (w.Does == Waters.What.Fill) Start("fill", "FillBottle", 0, Same, () => _stash.Fill(w.Tap, w.Clean));
+        else Start("drink", "Drink", 0, Same, () => _stash.Drink(w.Tap, w.Clean));
     }
 
     private void SomebodyElse()
@@ -228,14 +252,16 @@ public partial class Main : Node
     /// <summary>Over the piece of furniture R would search.</summary>
     private void Prompt()
     {
-        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing ? null : Reachable().FirstOrDefault();
-        _prompt.Visible = at != null;
-        if (at == null) return;
-        string state = !_stash.Searched(at) ? "" : at.Furniture == "gone" && !_stash.Empty(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
-        _prompt.Text = $"R  search {Stash.NameOf(at.Furniture)}{state}";
-        _prompt.Modulate = new Color(1, 1, 1, state == "" ? 1 : 0.6f);
+        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing || _using != null ? null : Reachable().FirstOrDefault();
+        var water = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing || _using != null ? null : _waters.Now;
+        _prompt.Visible = at != null || water != null;
+        if (!_prompt.Visible) return;
+        string state = "";
+        if (at != null) state = !_stash.Searched(at) ? "" : at.Furniture == "gone" && !_stash.Empty(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
+        _prompt.Text = string.Join("\n", new[] { at != null ? $"R  search {Stash.NameOf(at.Furniture)}{state}" : null, water?.Says }.Where(l => l != null));
+        _prompt.Modulate = new Color(1, 1, 1, state == "" || water is { Does: not Waters.What.Nothing } ? 1 : 0.6f);
         _prompt.ResetSize();
-        _prompt.Position = _eye.OnScreen(at.At + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
+        _prompt.Position = _eye.OnScreen((at?.At ?? water!.At) + Vector3.Up * 0.5f) * _words.Size - new Vector2(_prompt.Size.X / 2, _prompt.Size.Y);
     }
 
     private string Indoors() => _rooms.Here == null ? "" : $" · {(_rooms.Storey == 0 ? "ground floor" : $"floor {_rooms.Storey}")}{(_rooms.Room is { } r ? ", " + r.Kind.Replace('_', ' ') : "")}";
@@ -287,6 +313,7 @@ public partial class Main : Node
         {
             case Key.M: _pack.Hide(); _map.Toggle(); break;
             case Key.I: _pack.Show(null); break;
+            case Key.G: Water(); break;
             case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
@@ -336,7 +363,7 @@ public partial class Main : Node
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
         _bodies.Update(x, z, _you.Down);
-        if (!_you.Frozen) { _stash.Tick(delta); Needs(delta); }
+        if (!_you.Frozen) { _waters.Look(_you, delta); _stash.Tick(delta); Needs(delta); }
         Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);

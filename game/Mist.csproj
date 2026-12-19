@@ -17,6 +17,7 @@
     <Compile Include="$(Baltic)/UI/MapVectors.cs;$(Baltic)/UI/ItemIcons.cs" LinkBase="Baltic/UI" />
     <Compile Include="$(Baltic)/Items/Items.cs;$(Baltic)/Items/Freshness.cs;$(Baltic)/Items/Evolved.cs" LinkBase="Baltic/Items" />
     <Compile Include="$(Baltic)/OnFoot/CharacterRig.cs;$(Baltic)/OnFoot/PlayerLook.cs" LinkBase="Baltic/OnFoot" />
+    <Compile Include="$(Baltic)/Power/Wells.cs" LinkBase="Baltic/Power" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../lib/BadBuilding/BadBuilding.csproj" />

@@ -69,19 +69,35 @@ public sealed partial class Rooms : Node3D
     {
         var found = new List<(Spot S, float D)>();
         if (Here is not { } i) return new();
-        var p = i.ToBuilding(at);
-        var (u, v) = i.Model.Frame.Local(new NVec2(p.X, p.Z));
         foreach (var (f, list) in i.Searchable)
         {
-            if (MathF.Abs(f.Floor - p.Y) > 0.6f || Room != null && f.Room != Room.Id) continue;
-            float du = MathF.Max(0, MathF.Max(f.Min.X - u, u - f.Max.X)), dv = MathF.Max(0, MathF.Max(f.Min.Y - v, v - f.Max.Y));
-            float d = MathF.Sqrt(du * du + dv * dv);
-            if (d > reach) continue;
+            if (Away(i, f, at) is not { } d || d > reach) continue;
             var spot = SpotOf(i, f, list);
             var to = (spot.At - at) with { Y = 0 };
             found.Add((spot, d - (to.Length() > 0.1f ? to.Normalized().Dot(facing) * 0.5f : 0)));       // what you look at comes first
         }
         return found.OrderBy(x => x.D).Select(x => x.S).ToList();
+    }
+
+    /// <summary>How far a piece in your room is from a place (m); null: another room or floor.</summary>
+    private float? Away(Inside i, FurnitureItem f, Vector3 at)
+    {
+        var p = i.ToBuilding(at);
+        if (MathF.Abs(f.Floor - p.Y) > 0.6f || Room != null && f.Room != Room.Id) return null;
+        var (u, v) = i.Model.Frame.Local(new NVec2(p.X, p.Z));
+        float du = MathF.Max(0, MathF.Max(f.Min.X - u, u - f.Max.X)), dv = MathF.Max(0, MathF.Max(f.Min.Y - v, v - f.Max.Y));
+        return MathF.Sqrt(du * du + dv * dv);
+    }
+
+    /// <summary>Has it a tap? A bathroom basin, or a kitchen wide enough for a sink (Furniture.cs puts one in from that width).</summary>
+    public static bool HasTap(FurnitureItem f) => f.Kind == "basin" || f.Kind == "counter" && MathF.Max(f.Max.X - f.Min.X, f.Max.Y - f.Min.Y) > Furniture.SinkFrom;
+
+    /// <summary>The nearest tap, or cooker, in reach: its name in the world and where it is.</summary>
+    public (string Key, Vector3 At)? Fixture(Vector3 at, Func<FurnitureItem, bool> which, float reach = 1.0f)
+    {
+        if (Here is not { } i) return null;
+        var f = i.Model.Furniture.Where(which).Select(f => (F: f, D: Away(i, f, at))).Where(x => x.D <= reach).OrderBy(x => x.D).FirstOrDefault().F;
+        return f == null ? null : (SpotOf(i, f, "").Key, SpotOf(i, f, "").At);
     }
 
     /// <summary>A piece's name in the world: the building's place and the piece's own id, the same for everybody, every time.</summary>

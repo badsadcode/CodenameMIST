@@ -85,6 +85,15 @@ public sealed class Body
         return $"You {Verb(d)} {a} {name}.{and}";
     }
 
+    /// <summary>A long drink with your hands: half a bottle. Unboiled (not <paramref name="clean"/>) it makes you ill.</summary>
+    public string Gulp(bool clean)
+    {
+        Water = MathF.Min(100, Water + 22);
+        if (clean) return "You drink.";
+        Health = MathF.Max(1, Health - 8);
+        return "It tastes of mud. Your stomach turns.";
+    }
+
     // ---- how it feels ------------------------------------------------------------------------------------------------------
 
     /// <summary>How bad it is (0: fine, nothing to show, to 4) and the word for it.</summary>
