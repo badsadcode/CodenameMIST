@@ -102,10 +102,14 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D41, 19 Dec 2026. Fighting**: the left button uses the best of axe, hammer, kitchen knife, saucepan, screwdriver and scissors in
   the backpack, or shoves; Space shoves one in front of you (else it climbs); one lying down gets the boot. First numbers, in
   `Fighting.cs`.
+- **D42, 19 Dec 2026. As close to Project Zomboid as possible, and as deep** (Tom): survival, traits, skills, infection, and a settings
+  file for the game and the server. The plan is `docs/SURVIVAL.md`.
+- **D43, 19 Dec 2026. Your old self gets up again** (Tom: "Yes, let them rise"). Not built yet: it belongs with infection, which
+  decides who rises and when.
 
 ## Open
 
-- **Being bitten** only hurts. Should it infect you, and could your old self get up again?
+- **Being hit** only hurts so far; wounds and infection come with the plan in `docs/SURVIVAL.md`.
 - **Infected, not there yet:** the weapon isn't seen in your hand, they make no sound, none start indoors, nothing in their pockets.
 
 - **Not there yet:** cooking (dry rice is refused until then; a cooker only boils water), tin openers, village wells (Baltic Drive

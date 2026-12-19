@@ -8,6 +8,7 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 
 ## The first test (`game/`)
 - Every decision and its reason goes in `docs/DECISIONS.md`.
+- The aim is Project Zomboid's depth (`docs/SURVIVAL.md`: the rules and the order). Every rule's number is to be a setting.
 - Godot 4.8 .NET at `F:\Godot4.8`, .NET 10 (Tom's choice, 18 December 2026).
 - **Baltic Drive is read-only from here.** `game/Mist.csproj` compiles its map, terrain, building and tree source from its own
   folder; `tools/borrow.py` copies its art and shaders into `game/` (not in git) and adds our small changes to the copies. Never edit
