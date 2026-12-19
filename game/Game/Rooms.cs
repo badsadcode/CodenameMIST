@@ -34,7 +34,7 @@ public sealed partial class Rooms : Node3D
 
     private const float Near = 24, Far = 48, Margin = 2.6f;
     private const int MaskSide = 256;
-    private const uint Layer = 1u << 17;        // what street lamps without shadows must not light through the walls
+    public const uint Layer = 1u << 17;        // what street lamps without shadows must not light through the walls
 
     public sealed class Inside
     {

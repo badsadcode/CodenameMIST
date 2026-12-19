@@ -60,7 +60,7 @@ public sealed partial class Signs : Control
             float a = (float)Math.Clamp(_dark * 2 - 1, 0, 1), mid = Size.Y * 0.42f;
             Line($"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
             Line($"{Over}, after {Span(b.Lived)}.", mid + 42, 19, new Color(Paper, a * 0.8f));
-            Line("Enter: somebody else tries. The cupboards you emptied stay empty.", mid + 110, 17, new Color(Bad[1], a));
+            Line("Enter: somebody else tries. Your things stay where you fell.", mid + 110, 17, new Color(Bad[1], a));
             return;
         }
         var signs = new[] { ("health", Body.Hurt(b.Health)), ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)) };

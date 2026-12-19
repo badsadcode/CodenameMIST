@@ -47,6 +47,7 @@ public partial class Main : Node
     private PackScreen _pack = null!;
     private Label _prompt = null!;
     private Signs _signs = null!;
+    private TheOnesBefore _bodies = null!;
     private (Inventory From, ItemStack What, double Left, double Whole)? _using;       // what you're eating
     private (double X, double Z) _start;
     private (int, int) _trimmedAt;
@@ -99,8 +100,9 @@ public partial class Main : Node
         _rooms = new Rooms();
         _you = new Figure();
         _rooms.World = _world;
+        _bodies = new TheOnesBefore(_stash, _rooms);
         _night = new Night();
-        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _night, _you }) _eye.World.AddChild(n);
+        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
@@ -108,8 +110,9 @@ public partial class Main : Node
         _map = new PolandMap(dir, name, () => { var (hx, _, hz) = WorldOrigin.ToWorld(_you.GlobalPosition); return (hx, hz, _you.Facing); }, Travel);
         _signs = new Signs(() => _stash.You);
         _words.AddChild(_signs);
+        _map.Crosses = () => _stash.Gone.Select(g => (g.X, g.Z, g.Cause, !_stash.Empty(_bodies.SpotOf(g))));
         _words.AddChild(_map);
-        _pack = new PackScreen(_stash, () => _you.Frozen ? new() : _rooms.WithinReach(_you.GlobalPosition, _you.Facing), Use);
+        _pack = new PackScreen(_stash, Reachable, Use);
         _words.AddChild(_pack);
         _words.MoveChild(_map, -1);
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
@@ -166,6 +169,9 @@ public partial class Main : Node
         return (x, z);
     }
 
+    /// <summary>What can be searched from here: whoever lies at your feet, then the furniture.</summary>
+    private List<Spot> Reachable() => _you!.Frozen ? new() : [.. _bodies.WithinReach(_you.GlobalPosition), .. _rooms.WithinReach(_you.GlobalPosition, _you.Facing)];
+
     // ---- eating, and the end --------------------------------------------------------------------------------------------
 
     private void Tell(string what) { if (_pack.Visible) _pack.Say(what); else _signs.Say(what); }
@@ -203,10 +209,10 @@ public partial class Main : Node
         {
             StopUsing(); _pack.Hide(); if (_map.Visible) _map.Toggle();
             _you.Fall();
-            var (x, _, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
+            var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
             string where = _world.WhereAmI(x, z);
             _signs.Over = where == "" ? "Somewhere in Poland" : char.ToUpperInvariant(where[0]) + where[1..];
-            _stash.Save();
+            _stash.Died(x, y, z, _you.Rotation.Y, _rooms.Here?.Id ?? "", _rooms.Here != null ? _rooms.Storey : 0);
         }
     }
 
@@ -222,10 +228,10 @@ public partial class Main : Node
     /// <summary>Over the piece of furniture R would search.</summary>
     private void Prompt()
     {
-        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing ? null : _rooms.WithinReach(_you.GlobalPosition, _you.Facing).FirstOrDefault();
+        var at = _pack.Visible || _map.Visible || _you!.Frozen || _you.Down || _you.Climbing ? null : Reachable().FirstOrDefault();
         _prompt.Visible = at != null;
         if (at == null) return;
-        string state = !_stash.Searched(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
+        string state = !_stash.Searched(at) ? "" : at.Furniture == "gone" && !_stash.Empty(at) ? "" : _stash.Empty(at) ? "  (empty)" : "  (searched)";
         _prompt.Text = $"R  search {Stash.NameOf(at.Furniture)}{state}";
         _prompt.Modulate = new Color(1, 1, 1, state == "" ? 1 : 0.6f);
         _prompt.ResetSize();
@@ -281,7 +287,7 @@ public partial class Main : Node
         {
             case Key.M: _pack.Hide(); _map.Toggle(); break;
             case Key.I: _pack.Show(null); break;
-            case Key.R: { var near = _rooms.WithinReach(_you.GlobalPosition, _you.Facing); _pack.Show(near.FirstOrDefault()); break; }
+            case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
             case Key.F: _you.TorchOn = !_you.TorchOn; break;
@@ -329,6 +335,7 @@ public partial class Main : Node
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
+        _bodies.Update(x, z, _you.Down);
         if (!_you.Frozen) { _stash.Tick(delta); Needs(delta); }
         Prompt();
         _you.Light(_look);

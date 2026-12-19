@@ -118,16 +118,59 @@ public partial class Main
             await Picture(folder, "6_bad");
 
             // the end, and somebody else
+            _stash.Pack.Stacks.Clear();
+            foreach (string id in new[] { "beans", "water", "torch" }) _stash.Pack.Add(id, 1);
+            _stash.Pack.Add("kielbasa", 1, WorldClock.Seconds - 5 * WorldClock.Day);
+            var mine = _stash.Pack.Stacks.ToList();
             you.Water = 0; you.Health = 0.3f;
             await Until(() => _you.Down); await Tick(110); await Picture(folder, "7_fallen"); await Tick(170); await Picture(folder, "8_over");
             Check("you fall, and say of what", _you.Down && _signs.Over != null && you.Cause == "thirst", $"{_signs.Over}, of {you.Cause}");
+            var first = _stash.Gone[0];
+            var left = new Stash(_tests + "stash.json");
+            Check("leaving the game now: somebody new, the things with the body", !left.You.Dead && left.Pack.IsEmpty && left.Open(_bodies.SpotOf(left.Gone[0])).Stacks.SequenceEqual(mine) && left.Gone[0] == first);
             Key_(Key.I); await Frames(3); Check("the dead don't rummage", !_pack.Visible);
             string key = "0,0/test"; _stash.Open(new Spot(key, "fridge", "fridge", "kitchen", default));
             int opened = _stash.Opened;
             Key_(Key.Enter); await Frames(3); while (_you.Frozen) await Tick(1); await Tick(30);
-            Check("somebody else, with nothing, in the same world", !_you.Down && _stash.You.Health == 100 && _stash.Pack.IsEmpty && _stash.Opened == opened && _signs.Over == null);
+            Check("somebody else, with nothing, in the same world", !_you.Down && _stash.You.Health == 100 && _stash.Pack.IsEmpty && _stash.Opened == opened && _bodies.Seen(first) && _signs.Over == null);
             float up = await Run(); Check("and can run", up > 5.8f, $"{up:0.0} m/s");
             await Picture(folder, "9_again");
+
+            // finding them
+            async Task Beside(Gone g, float off) { _you.Position = WorldOrigin.ToLocal(g.X, g.Y + 0.05, g.Z) + _eye.Ahead * -off; _aim = _eye.Ahead; _eye.Jump(); await Tick(25); }
+            await Beside(first, 0.9f);
+            Check("the body lies there", _bodies.Lying(first) is { } low && low < 0.6f, $"head {_bodies.Lying(first):0.00} m above the ground");
+            Check("the prompt is over it", _prompt.Visible && _prompt.Text == "R  search the one before you", _prompt.Text);
+            _you.Position += _eye.Right * 0.8f; await Tick(20);
+            await Picture(folder, "10_found");
+            Key_(Key.R); await Frames(5); await Picture(folder, "11_searched");
+            Check("everything is still on them", _pack.Showing == first.Key && _stash.Open(_bodies.SpotOf(first)).Stacks.SequenceEqual(mine));
+            Key_(Key.Space); await Frames(4); Key_(Key.Escape); await Frames(4);
+            Check("and now on you, once", _stash.Pack.Stacks.Sum(s => s.Count) == mine.Sum(s => s.Count) && _stash.Empty(_bodies.SpotOf(first)) && _stash.Pack.Stacks.First(s => s.Id == "kielbasa").Made == mine[^1].Made);
+            await Beside(first, 3); Check("out of reach from 3 m", !_prompt.Visible);
+
+            // upstairs
+            var (house, ox, oz) = await EnterFlats();
+            var bed = house.Model.Furniture.Where(f => f.Kind == "wardrobe" && house.Model.StoreyAt(f.Floor + 0.1f) == 2).First();
+            await StandBy(house, bed); await Tick(30);
+            _stash.You.Health = 0; await Until(() => _you.Down); await Tick(10);
+            var second = _stash.Gone[^1];
+            Check("it knows the building and the floor", second.In == house.Id && second.Storey == 2, $"{second.In}, storey {second.Storey}");
+            Key_(Key.Enter); await Frames(3); while (_you.Frozen) await Tick(1);
+            (house, ox, oz) = await EnterFlats();
+            Check("not seen from the ground floor", !_bodies.Seen(second));
+            var below = house.Model.Furniture.First(f => f.Kind == bed.Kind && house.Model.StoreyAt(f.Floor + 0.1f) == 1);
+            await StandBy(house, below); Check("nor from the floor below", _rooms.Storey == 1 && !_bodies.Seen(second));
+            await StandBy(house, bed); await Tick(30);
+            Check("seen and in reach on its own floor", _bodies.Seen(second) && Reachable().Any(s => s.Key == second.Key) && Reachable().Any(s => s.Furniture == "wardrobe"), string.Join(", ", Reachable().Select(s => s.Furniture)));
+            Check("lying there too", _bodies.Lying(second) is < 0.6f, $"head {_bodies.Lying(second):0.00} m above the floor");
+            _you.Position += _eye.Right * 0.9f - _eye.Ahead * 0.4f; _eye.Jump(); await Tick(20);
+            await Picture(folder, "12_upstairs");
+            _you.Position = WorldOrigin.ToLocal(ox, _world.Height(ox, oz) + 0.2, oz); await Tick(60);
+            Check("not seen from the street", !_bodies.Seen(second));
+            _map.Toggle(); _map.Look(first.X, first.Z, 1.2); await Until(() => _map.Settled, 1500); await Picture(folder, "13_map"); _map.Toggle();
+            _stash.Save(); var reread = new Stash(_tests + "stash.json");
+            Check("both remembered after loading", reread.Gone.SequenceEqual(_stash.Gone) && reread.Gone.Count == 2);
             GD.Print($"[Needs] {(wrong == 0 ? "all fine" : wrong + " WRONG")}");
         }
         catch (Exception e) { GD.PushError("[Needs] " + e); }

@@ -46,6 +46,9 @@ public sealed partial class PolandMap : Control
     private string _said = "";
     private double _saidFor;
 
+    /// <summary>Where the ones before you lie, of what they died, and whether there's anything left on them.</summary>
+    public Func<IEnumerable<(double X, double Z, string What, bool Left)>>? Crosses;
+
     /// <summary>Metres per screen pixel.</summary>
     public double ScaleNow => _scale;
     public bool AtlasReady => _atlas.Ready && _overview != null;
@@ -200,6 +203,14 @@ public sealed partial class PolandMap : Control
         if (_scale < SheetsTo && _scale > TilesTo / 3 && _atlas.Ready) Sheets(tx0, tx1, tz0, tz1);
         if (_scale < TilesTo && _data != null) Tiles(tx0, tx1, tz0, tz1, font);
         Names(font);
+
+        foreach (var g in Crosses?.Invoke() ?? [])
+        {
+            var p = OnScreen(g.X, g.Z);
+            var ink = new Color(Paper, g.Left ? 1 : 0.45f);
+            foreach (var (c1, w) in new[] { (Dark, 7f), (ink, 2.5f) }) { DrawLine(p - new Vector2(0, 10), p + new Vector2(0, 11), c1, w); DrawLine(p + new Vector2(-6, -4), p + new Vector2(6, -4), c1, w); }
+            if (_scale < 30) Say(font, p + new Vector2(12, 5), $"died of {g.What}{(g.Left ? "" : ", nothing left")}", 13, ink);
+        }
 
         // you
         var h = _here();

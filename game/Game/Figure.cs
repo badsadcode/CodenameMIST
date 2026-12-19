@@ -225,9 +225,27 @@ public sealed partial class Figure : CharacterBody3D
     public void Fall()
     {
         if (Down) return;
+        if (Climbing) GlobalPosition = _to;
+        if (Ground(GlobalPosition, 30) is { } y) GlobalPosition = GlobalPosition with { Y = y };       // not in the air
         Down = true; _over = Over.Nothing; Velocity = _moved = Vector3.Zero;
         float length = _tree != null ? CharacterRig.Act(_tree, "DeathCrumple", false) : 0;
-        _fallen = length > 0 ? length - 0.35f : 0;
+        _fallen = length > 0 ? length - StillBefore : 0;
+    }
+
+    /// <summary>The falling clip is held this long before its end, where it would fade back to standing (s).</summary>
+    private const float StillBefore = 0.35f;
+
+    /// <summary>Somebody lying as they fell, for the ones before you: no physics, no moving. Must be in the tree already.</summary>
+    public static Skeleton3D? Lie(Node3D under, uint layer)
+    {
+        var (skeleton, tree) = PlayerLook.Default().Build(under);
+        foreach (var m in under.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = layer;
+        if (tree?.GetNodeOrNull<AnimationPlayer>(tree.AnimPlayer) is not { } player || !player.HasAnimation("DeathCrumple")) return skeleton;
+        tree.Active = false;       // it has never run; asked to jump ahead, it stayed standing
+        player.Play("DeathCrumple");
+        player.Seek(player.GetAnimation("DeathCrumple").Length - StillBefore, true, true);
+        player.Pause();
+        return skeleton;
     }
 
     public void Rise()

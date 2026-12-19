@@ -80,10 +80,13 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   as it was left. A first version for Tom to judge: the backpack is lost with its owner.
 - **D35, 19 Dec 2026. The body is saved in the stash's file** (`Body.cs`, kept by `Stash.cs`), so that a tin is never both eaten and
   still in the backpack.
+- **D36, 19 Dec 2026. Your old self stays where it fell, backpack and all** (Tom: "Build that"; replaces the lost backpack of D34).
+  The things move to the body the moment you die and are saved at once, so leaving on the last page neither loses nor doubles them;
+  the game then starts with somebody new. Bodies remember their building and floor and are seen only when that floor is. Crosses
+  on the map show where, and pale ones have nothing left. They never go away.
 
 ## Open
 
-- **Dying**: should your old self lie where they fell, backpack and all, to be found by the next one?
 - **Not there yet:** cooking (dry rice is refused until then), water from taps or rivers for the empty bottles, tin openers.
 
 - **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could

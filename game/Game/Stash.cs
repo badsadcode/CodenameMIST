@@ -12,6 +12,10 @@ namespace Mist;
 /// <summary>A piece of furniture that can be searched: its name in the world, what kind it is, and which list its finds come from.</summary>
 public sealed record Spot(string Key, string Furniture, string List, string? Room, Vector3 At);
 
+/// <summary>Somebody who didn't make it: where they lie (in the world; the building and storey, "" outdoors), and of what. Their
+/// backpack is an opened piece like any other, under the same key.</summary>
+public sealed record Gone(string Key, double X, double Y, double Z, float Turn, string In, int Storey, string Cause);
+
 /// <summary>
 /// The one place that knows what lies where: what's in your backpack and in every piece of furniture anybody has opened. What a
 /// piece holds is rolled from its name the first time, so it's the same whoever opens it first; from then on it is remembered.
@@ -27,6 +31,7 @@ public sealed class Stash
     public readonly Inventory Pack = new Inventory(PackHolds).Grid(PackCols, PackRows);
     /// <summary>How you are; kept here so that it's saved together with what you've eaten.</summary>
     public Body You { get; private set; } = new();
+    public readonly List<Gone> Gone = new();
     private readonly Dictionary<string, Inventory> _opened = new();
     private readonly string _path;
     private double _unsaved = -1, _sinceSave;
@@ -62,7 +67,7 @@ public sealed class Stash
         "nightstand" => "the bedside table", "wardrobe" => "the wardrobe", "desk" => "the desk", "bookshelf" => "the bookcase", "tv_unit" => "the low cabinet",
         "fridge" => "the fridge", "counter" => "the kitchen cupboards", "basin" => "the bathroom cabinet", "shoe_cabinet" => "the hall cabinet", "shelves" => "the shelves",
         "shop_shelf" => "the shop shelves", "shop_cooler" => "the cold cabinet", "checkout" => "the checkout", "shop_counter" => "the counter", "pallet_rack" => "the racks",
-        "workbench" => "the workbench", "locker" => "the lockers", "display_stand" => "the display", _ => "the " + furniture.Replace('_', ' '),
+        "workbench" => "the workbench", "locker" => "the lockers", "display_stand" => "the display", "gone" => "the one before you", _ => "the " + furniture.Replace('_', ' '),
     };
 
     private static (int Cols, int Rows) SizeOf(string furniture) => furniture switch
@@ -138,10 +143,23 @@ public sealed class Stash
         return said;
     }
 
+    /// <summary>You died here: the backpack stays with the body from this moment, written down at once. Leaving the game now
+    /// neither loses it nor makes two of it.</summary>
+    public void Died(double x, double y, double z, float turn, string building, int storey)
+    {
+        var g = new Gone($"gone/{Gone.Count + 1}", x, y, z, turn, building, storey, You.Cause);
+        var left = new Inventory();
+        left.Stacks.AddRange(Pack.Stacks);
+        Pack.Stacks.Clear();
+        Lay(left, "gone");
+        _opened[g.Key] = left; _kinds[g.Key] = "gone";
+        Gone.Add(g);
+        Save();
+    }
+
     /// <summary>Somebody else, with nothing. What was opened stays as it was left.</summary>
     public void SomebodyElse()
     {
-        Pack.Stacks.Clear();
         You = new Body();
         Save();
     }
@@ -158,7 +176,7 @@ public sealed class Stash
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<object[]> Pack { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -169,7 +187,7 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -191,6 +209,8 @@ public sealed class Stash
             }
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
+            if (You.Dead) You = new Body();       // the game was left on the last page: their things lie where they fell
+            if (doc.RootElement.TryGetProperty("Gone", out var gone)) Gone.AddRange(gone.Deserialize<List<Gone>>()!);
             Read(doc.RootElement.GetProperty("Pack"), Pack);
             foreach (var o in doc.RootElement.GetProperty("Opened").EnumerateObject())
             {

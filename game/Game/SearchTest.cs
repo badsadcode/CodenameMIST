@@ -48,27 +48,8 @@ public partial class Main
             Check("the same piece always holds the same", same == all, $"{same} of {all}");
             Check("every piece has a list", missing == 0, $"{missing} without");
 
-            // into the nearest flats
-            var (px, _, pz) = WorldOrigin.ToWorld(_you.GlobalPosition);
-            var near = Rooms.Known.Values.Where(k => k.Shell.Style == "apartments").OrderBy(k => (k.X - px) * (k.X - px) + (k.Z - pz) * (k.Z - pz)).First();
-            var door = near.Shell.Entrances[0];
-            double ox = near.X + door.Position.X + door.Out.X * 5, oz = near.Z + door.Position.Z + door.Out.Z * 5;
-            _you.Position = WorldOrigin.ToLocal(ox, _world.Height(ox, oz) + 0.2, oz); _eye.Jump();
-            for (int i = 0; i < 1200 && (_rooms.Busy || !_rooms.All.Any(r => r.Id == near.Shell.Id)); i++) await Tick(1);
-            var b0 = _rooms.All.First(r => r.Id == near.Shell.Id);
-            await WalkTo(b0.ToScene(door.Position - door.Out * 1.2f), 8);
-
-            async Task StandAt(FurnitureItem f)
-            {
-                var frame = b0.Model.Frame;
-                var face = frame.AxisU * f.Facing.X + frame.AxisV * f.Facing.Y;
-                var way = new Vector3(face.X, 0, face.Z).Normalized();
-                float deep = MathF.Abs(f.Facing.Y) > 0.5f ? f.Max.Y - f.Min.Y : f.Max.X - f.Min.X;
-                _you.Position = b0.ToScene(frame.P((f.Min.X + f.Max.X) / 2, f.Floor + 0.05f, (f.Min.Y + f.Max.Y) / 2)) + way * (deep / 2 + 0.5f);
-                _scripted = true; _aim = -way; _march = Vector3.Zero;
-                for (int i = 0; i < 4 && _eye.Ahead.Dot(way) > -0.7f; i++) { _eye.Turn(1, 0); for (int n = 0; n < 90 && !_eye.Turned; n++) await Tick(1); }
-                _eye.Jump(); await Tick(30);
-            }
+            var (b0, ox, oz) = await EnterFlats();
+            async Task StandAt(FurnitureItem f) => await StandBy(b0, f);
 
             // the fullest kitchen in the house
             var pieces = b0.Searchable.Select(x => (x.Piece, Spot: Rooms.SpotOf(b0, x.Piece, x.Loot))).ToList();
@@ -130,6 +111,33 @@ public partial class Main
         catch (Exception e) { GD.PushError("[Search] " + e); }
         GetTree().Quit();
     }
+    /// <summary>In by the street door of the nearest block of flats. Returns it, and the spot outside its door.</summary>
+    private async Task<(Rooms.Inside In, double X, double Z)> EnterFlats()
+    {
+        var (px, _, pz) = WorldOrigin.ToWorld(_you!.GlobalPosition);
+        var near = Rooms.Known.Values.Where(k => k.Shell.Style == "apartments").OrderBy(k => (k.X - px) * (k.X - px) + (k.Z - pz) * (k.Z - pz)).First();
+        var door = near.Shell.Entrances[0];
+        double ox = near.X + door.Position.X + door.Out.X * 5, oz = near.Z + door.Position.Z + door.Out.Z * 5;
+        _you.Position = WorldOrigin.ToLocal(ox, _world.Height(ox, oz) + 0.2, oz); _eye.Jump();
+        for (int i = 0; i < 1200 && (_rooms.Busy || !_rooms.All.Any(r => r.Id == near.Shell.Id)); i++) await Tick(1);
+        var b0 = _rooms.All.First(r => r.Id == near.Shell.Id);
+        await WalkTo(b0.ToScene(door.Position - door.Out * 1.2f), 8);
+        return (b0, ox, oz);
+    }
+
+    /// <summary>In front of a piece of furniture, looking at it, with the camera behind.</summary>
+    private async Task StandBy(Rooms.Inside b0, FurnitureItem f)
+    {
+        var frame = b0.Model.Frame;
+        var face = frame.AxisU * f.Facing.X + frame.AxisV * f.Facing.Y;
+        var way = new Vector3(face.X, 0, face.Z).Normalized();
+        float deep = MathF.Abs(f.Facing.Y) > 0.5f ? f.Max.Y - f.Min.Y : f.Max.X - f.Min.X;
+        _you!.Position = b0.ToScene(frame.P((f.Min.X + f.Max.X) / 2, f.Floor + 0.05f, (f.Min.Y + f.Max.Y) / 2)) + way * (deep / 2 + 0.5f);
+        _scripted = true; _aim = -way; _march = Vector3.Zero;
+        for (int i = 0; i < 4 && _eye.Ahead.Dot(way) > -0.7f; i++) { _eye.Turn(1, 0); for (int n = 0; n < 90 && !_eye.Turned; n++) await Tick(1); }
+        _eye.Jump(); await Tick(30);
+    }
+
     private void Key_(Key k) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down }); }
     private async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     private async Task Mouse(Vector2 at, MouseButton button = MouseButton.None, bool down = false, bool twice = false)
