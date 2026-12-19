@@ -41,6 +41,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   far) are in `game/Data/items.json`, added to Baltic Drive's by `tools/borrow.py`: run it, then import. Check: `-- --skills=<folder>`.
 - `Person.cs` (jobs, traits, names, looks; `Body.Who`, `Body.Mod`), `PersonScreen.cs` (asked before each life). A saved record must not
   save what's worked out: `[JsonIgnore]`. Check: `-- --people=<folder>`.
+- Water: Baltic Drive's, with our changes to the copy in `tools/borrow.py` (WATER), waves run by `Main.Waves`. Look at it and time it
+  alone: `-- --lake=<folder>` (`--still`: without waves).
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

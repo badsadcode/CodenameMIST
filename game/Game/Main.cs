@@ -29,6 +29,7 @@ namespace Mist;
 /// --state=folder (breath, sleep, load, fear, cold and wet),
 /// --skills=folder (learning, books),
 /// --people=folder (jobs, traits, names),
+/// --lake=folder (water by dusk and torch, and what it costs; --still: without waves),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -73,10 +74,12 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people", "lake" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
+        // its window never takes the keyboard: somebody may be typing elsewhere, and their keys would end up in the test
+        if (_scripted) DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
         // tests run by the normal rules, whatever the player has changed
         if (_scripted) Rules.Normal(); else _news = Rules.Open(ProjectSettings.GlobalizePath("user://sandbox.json")) ?? "";
@@ -156,6 +159,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
         else if (_args.TryGetValue("skills", out folder)) _ = SkillsTest(folder);
         else if (_args.TryGetValue("people", out folder)) _ = PeopleTest(folder);
+        else if (_args.TryGetValue("lake", out folder)) _ = LakeTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -297,6 +301,9 @@ public partial class Main : Node
     private bool _feels;
     private double _lookAbout;
     private bool _inWater, _unaware;
+    private ShaderMaterial? _waterLook;
+    private double _waterSought;
+    private bool _waterNear;
     private float _threat;
 
     /// <summary>What's round you, for how you feel: the slower questions a few times a second.</summary>
@@ -311,6 +318,24 @@ public partial class Main : Node
         }
         return new Around(speed, _you!.Climbing, _rooms.Here != null, _inWater, _stash.Pack.Weight, _threat, _you.Sneaking, _unaware);
     }
+
+    /// <summary>The waves (Baltic Drive's, computed on the graphics card), only while there's water near enough to be seen.</summary>
+    private void Waves(double x, double z, double delta)
+    {
+        if (_args.ContainsKey("still")) return;
+        if ((_waterSought -= delta) <= 0)
+        {
+            _waterSought = 1; _waterNear = false;
+            for (int i = 0; i < 49 && !_waterNear; i++) _waterNear = !float.IsNaN(_world.Water(x + (i % 7 - 3) * 18, z + (i / 7 - 3) * 18));
+        }
+        if (!_waterNear) return;
+        _waterLook ??= ResourceLoader.Load<ShaderMaterial>("res://Shaders/water.tres");
+        _waterLook.SetShaderParameter("sun_up", 0f);
+        _waterLook.SetShaderParameter("night_sky", _look.Mood.Ambient.SrgbToLinear() * (0.05f + 0.35f * (1 - _look.Darkness)));
+        _world.Waters?.Update(_waterLook, delta, new Vector2(0.86f, 0.51f), Wind);
+    }
+    /// <summary>The wind on the water (m/s), until there is weather.</summary>
+    private const float Wind = 4.5f;
 
     /// <summary>G: fills, drinks or boils, whichever the place and the backpack call for.</summary>
     private void Water()
@@ -475,6 +500,7 @@ public partial class Main : Node
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
+        Waves(x, z, delta);
         _bodies.Update(x, z, _you.Down);
         if (!_you.Frozen) { Ruled(delta); _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
         _horde.Update(delta);

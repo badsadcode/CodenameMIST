@@ -104,9 +104,42 @@ HOUSE_EDGE = """
 DISTANCE = "float dist = length(VERTEX);"
 PATCHES = {"Shaders/Trees/Canopy.gdshader": "leaves", "Shaders/Trees/TreeBark.gdshader": "leaves", "Shaders/Grass.gdshader": "grass",
            "Shaders/building.gdshader": "house", "Shaders/barrier.gdshader": "distance", "Shaders/map_road.gdshader": "distance",
-           "Shaders/terrain.gdshader": "distance", "Shaders/Water/Water.gdshader": "distance"}
+           "Shaders/terrain.gdshader": "distance", "Shaders/Water/Water.gdshader": "water"}
+
+# The water was written for an eye close by. Ours stands 110 m back and sees everything in parallel: depth is measured along the
+# view, every pixel is the same size, and what is "near" is near the player, not the camera.
+WATER = [
+    ("vec3 to_eye_w = normalize((INV_VIEW_MATRIX * vec4(-VERTEX, 0.0)).xyz);", "vec3 to_eye_w = normalize((INV_VIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);"),
+    ("float foot = dist * 2.0 / abs(PROJECTION_MATRIX[1][1]) / VIEWPORT_SIZE.y / max(cos_eye, 0.05);", "float foot = 2.0 / abs(PROJECTION_MATRIX[1][1]) / VIEWPORT_SIZE.y / max(cos_eye, 0.05);"),
+    ("clamp(dot(n, normalize(-VERTEX)), 0.0, 1.0)", "clamp(n.z, 0.0, 1.0)"),
+    ("float straight = max(0.0, length(behind) - dist);", "float straight = max(0.0, VERTEX.z - behind.z);"),
+    ("float path = max(0.0, length(rb) - dist);", "float path = max(0.0, VERTEX.z - rb.z);"),
+    ("reflect(normalize(VERTEX), n)", "reflect(vec3(0.0, 0.0, -1.0), n)"),
+    ("vec2 away = abs(world.xz - CAMERA_POSITION_WORLD.xz);", "vec2 away = abs(world.xz - cut_focus.xz);"),
+    ("mat3 m = carried(world.xz, CAMERA_POSITION_WORLD.xz);", "mat3 m = carried(world.xz, cut_focus.xz);"),
+    ("mat3 n = carried(o, CAMERA_POSITION_WORLD.xz)", "mat3 n = carried(o, cut_focus.xz)"),
+    ("carried(o + vec2(coarse, 0.0), CAMERA_POSITION_WORLD.xz)", "carried(o + vec2(coarse, 0.0), cut_focus.xz)"),
+    ("carried(o + vec2(0.0, coarse), CAMERA_POSITION_WORLD.xz)", "carried(o + vec2(0.0, coarse), cut_focus.xz)"),
+    ("carried(o + vec2(coarse), CAMERA_POSITION_WORLD.xz)", "carried(o + vec2(coarse), cut_focus.xz)"),
+    # no white caps in a breeze: seen from so near they were crumbs all over the lake
+    ("* smoothstep(0.02, 0.2, folds);   // solid when young, lace as it dies", "* smoothstep(0.02, 0.2, folds) * smoothstep(6.0, 10.0, water_wind);"),
+    # the rafts of foam that drift on every quiet river: from above, at 2 cm a pixel, they were dandruff. Whole only on rapids
+    ("river_foam(pb, world, cover, foot) * (1.0 - first));", "river_foam(pb, world, cover, foot) * (1.0 - first)) * mix(0.16, 1.0, clamp(wild * 2.0 + broken, 0.0, 1.0)));"),
+    ("cap = max(cap, river_foam(pa,", "cap = max(cap, (river_foam(pa,"),
+    # sheltered water hardly moves, and from above that is a sheet of glass: the waves of a step or less are never quite gone
+    ("vec4 share = wave_share(room.x, bed);", "vec4 share = max(wave_share(room.x, bed), vec4(0.0, 0.06, 0.5, 0.6) * smoothstep(0.05, 0.5, bed));"),
+    # looking straight down there is hardly a reflection to show the waves: their slopes catch some of the sky's light instead
+    ("\twhite = foam;\n", "\tfloat tilt = dot(slope, vec2(0.78, -0.62)) * 15.0;\n\tEMISSION += (night_sky + scatter) * (smoothstep(0.25, 1.1, tilt) * 0.55 - smoothstep(0.1, 1.0, -tilt) * 0.12) * smoothstep(0.1, 0.8, deep) * (1.0 - foam);\n\twhite = foam;\n"),
+    ("global uniform vec2 world_offset;", "global uniform vec2 world_offset;\nglobal uniform vec4 cut_focus;"),
+]
 
 def patch(text, kind):
+    if kind == "water":
+        for old, new in WATER:
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        assert "CAMERA_POSITION_WORLD" not in text
+        kind = "distance"
     if kind == "house":
         assert "cull_back" in text
         text = text.replace("cull_back", "cull_disabled").replace("void fragment() {", CUT + HOUSE + "void fragment() {" + HOUSE_CUT, 1)

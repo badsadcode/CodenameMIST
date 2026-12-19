@@ -152,6 +152,13 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   switches it off.
 - **D61, 19 Dec 2026. Everybody has a name and their own looks**, from one number kept with the life and then with the body: the next one
   "searches Andrzej", and whoever rises does so in their own clothes. Surnames are ones that don't change with gender.
+- **D62, 19 Dec 2026. Baltic Drive's water, waves and all** (Tom: "can we use water shaders like in baltic drive?"). We had its shader but
+  never ran its waves, and it took our far-off, parallel view for 95 m of depth: a dark sheet. `tools/borrow.py` now turns our copy to
+  our kind of eye: depth along the view, what's near is near the player, no white caps in a breeze, foam rafts only on rapids, ripples
+  that catch some sky light, and never quite still. The waves are computed only within about 60 m of water: some 0.1 ms a frame.
+- **D63, 19 Dec 2026. Test windows don't take the keyboard**: Tom's typing once opened a menu inside a measurement.
+- **D64, 19 Dec 2026. The checks make room for Tom**: two games at a time instead of four, and none starts while somebody plays. Four of
+  them had 9.3 of the graphics card's 10 GB, and his own game showed a grey screen; alone, with his save, it started fine.
 
 ## Open
 
