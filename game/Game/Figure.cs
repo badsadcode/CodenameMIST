@@ -16,8 +16,9 @@ public sealed partial class Figure : CharacterBody3D
     private const uint Own = 1u << 18;
     /// <summary>Metres a second. Aiming: forwards; backwards and sideways are slower.</summary>
     public const float Walk = 1.8f, Jog = 4.2f, Sprint = 6.4f, Sneak = 1.2f, AimWalk = 1.5f;
-    /// <summary>The highest thing the figure steps onto without slowing: kerbs, stairs, low walls.</summary>
-    private const float StepUp = 0.4f;
+    private readonly Feet _feet;
+
+    public Figure() => _feet = new Feet(this);
 
     public readonly SpotLight3D Torch = new()
     {
@@ -32,8 +33,7 @@ public sealed partial class Figure : CharacterBody3D
     private readonly Node3D _model = new();
     private Skeleton3D? _skeleton;
     private AnimationTree? _tree;
-    private float _crouch, _lastY, _fall;
-    private bool _standing = true;
+    private float _crouch, _lastY;
     private Vector3 _moved;
 
     // a climb under way: from here, over this height, to there
@@ -74,7 +74,7 @@ public sealed partial class Figure : CharacterBody3D
     public string WhyNot { get; private set; } = "";
     public bool Climbing => _over != Over.Nothing;
     /// <summary>The layer of what it last bumped into (0: nothing), for the self-test.</summary>
-    public uint Against { get; private set; }
+    public uint Against => _feet.Against;
 
     public Vector3 Facing => -GlobalBasis.Z;
     /// <summary>Where the figure is drawn: its place without the jolt of a step.</summary>
@@ -88,7 +88,7 @@ public sealed partial class Figure : CharacterBody3D
         // The body hangs above the ground and only bumps into walls; Stand() measures the ground under the feet. A capsule
         // standing on the ground caught on kerbs (its round end met a 12 cm edge at 53 degrees, which counts as a wall), and a
         // SeparationRayShape3D for feet stalled on flat road where surfaces overlap.
-        AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.28f, Height = 1.75f - StepUp }, Position = new Vector3(0, StepUp + (1.75f - StepUp) / 2, 0) });
+        AddChild(Feet.Shape());
         AddChild(_smooth);
         _smooth.AddChild(_model);
         (_skeleton, _tree) = PlayerLook.Default().Build(_model);
@@ -120,27 +120,6 @@ public sealed partial class Figure : CharacterBody3D
         return Strength * (Sneaking ? Sneak : Busy ? Walk : Sprinting && CanSprint ? Sprint : Jogging || Sprinting ? Jog : Walk);
     }
 
-    /// <summary>Moves, sliding along walls with only the part of the speed that runs along them. (Godot's MoveAndSlide gives the
-    /// whole speed to the slide: pushing nearly straight at a wall sent the figure along it at full pace.)</summary>
-    private Vector3 Slide(Vector3 speed, float dt)
-    {
-        Against = 0;
-        var left = speed * dt;
-        for (int i = 0; i < 4 && left.LengthSquared() > 1e-8f; i++)
-        {
-            var hit = MoveAndCollide(left);
-            if (hit == null) break;
-            Against = hit.GetCollider() is CollisionObject3D o ? o.CollisionLayer : 0;
-            var wall = hit.GetNormal() with { Y = 0 };
-            if (wall.LengthSquared() < 0.01f) break;
-            wall = wall.Normalized();
-            left = (hit.GetRemainder() with { Y = 0 }).Slide(wall);
-            if (speed.Dot(wall) < 0) speed = speed.Slide(wall);
-            if (left.Dot(speed) < 0) break;      // a corner
-        }
-        return speed;
-    }
-
     // ---- over fences -------------------------------------------------------------------------------------------------
 
     /// <summary>The highest fence vaulted with a hand on it, and the highest one climbed (m).</summary>
@@ -150,7 +129,7 @@ public sealed partial class Figure : CharacterBody3D
     /// run (<paramref name="running"/>) only low things count, and only just before they are reached.</summary>
     public bool TryClimb(Vector3 way, bool running = false)
     {
-        if (Frozen || Down || Climbing || !_standing || Through) return false;
+        if (Frozen || Down || Climbing || !_feet.Standing || Through) return false;
         var space = GetWorld3D().DirectSpaceState;
         var at = GlobalPosition;
         way = (way with { Y = 0 }).Normalized();
@@ -181,7 +160,7 @@ public sealed partial class Figure : CharacterBody3D
         foreach (float far in new[] { 0.6f, 0.85f, 1.1f })
         {
             var to = (near with { Y = at.Y }) + through * far;
-            if (Ground(to + Vector3.Up * 1.5f, 3.2f) is not { } y || MathF.Abs(y - at.Y) > 1.6f) { WhyNot += "no ground behind; "; continue; }
+            if (_feet.Ground(to + Vector3.Up * 1.5f, 3.2f) is not { } y || MathF.Abs(y - at.Y) > 1.6f) { WhyNot += "no ground behind; "; continue; }
             to.Y = y;
             if (Blocked(at + Vector3.Up * (top + 0.25f), (to with { Y = at.Y }) + Vector3.Up * (top + 0.25f), out _, out _)) { WhyNot += "something above it; "; continue; }
             if (TestMove(new Transform3D(GlobalBasis, to + Vector3.Up * 0.03f), Vector3.Up * 0.01f)) { WhyNot += "no room behind; "; continue; }
@@ -206,6 +185,9 @@ public sealed partial class Figure : CharacterBody3D
     public float WithHands(string clip, float fallback = 0) => Length(clip) is var l && l > 0 ? l : fallback;
     private float Length(string clip) => _tree == null ? 0 : CharacterRig.Act(_tree, clip, true);
 
+    /// <summary>Plays a clip with the whole body. Returns its length (s).</summary>
+    public float Act(string clip) => _tree == null ? 0 : CharacterRig.Act(_tree, clip, false);
+
     public void HandsDown() => _tree?.Set("parameters/hit/request", (int)AnimationNodeOneShot.OneShotRequest.FadeOut);
 
     /// <summary>Baltic Drive's upper-body clip moves only the spine and the head (its arms hold a gun); ours brings food to the
@@ -227,7 +209,7 @@ public sealed partial class Figure : CharacterBody3D
     {
         if (Down) return;
         if (Climbing) GlobalPosition = _to;
-        if (Ground(GlobalPosition, 30) is { } y) GlobalPosition = GlobalPosition with { Y = y };       // not in the air
+        if (_feet.Ground(GlobalPosition, 30) is { } y) GlobalPosition = GlobalPosition with { Y = y };       // not in the air
         Down = true; _over = Over.Nothing; Velocity = _moved = Vector3.Zero;
         float length = _tree != null ? CharacterRig.Act(_tree, "DeathCrumple", false) : 0;
         _fallen = length > 0 ? length - StillBefore : 0;
@@ -273,7 +255,7 @@ public sealed partial class Figure : CharacterBody3D
         HoldHips();
         if (t < 1) return;
         Velocity = _over == Over.Hurdle ? way.Normalized() * Pace(way.Normalized()) : Vector3.Zero;
-        _over = Over.Nothing; _standing = true; _settle = 0.45f;
+        _over = Over.Nothing; _feet.Standing = true; _settle = 0.45f;
     }
 
     /// <summary>The climbing clips carry the hips a metre forwards; the figure itself already moves, so the model is held
@@ -285,31 +267,6 @@ public sealed partial class Figure : CharacterBody3D
         if (hips < 0) return;
         var off = _smooth.GlobalTransform.AffineInverse() * (_skeleton.GlobalTransform * _skeleton.GetBoneGlobalPose(hips).Origin) - _model.Position;
         _model.Position = new Vector3(-off.X, _model.Position.Y, -off.Z);
-    }
-
-    /// <summary>Puts the feet on the ground: up or down a step at once, else falling.</summary>
-    private void Stand(float dt)
-    {
-        var at = GlobalPosition;
-        _fall = _standing ? 0 : _fall + 18 * dt;
-        float lowest = at.Y - (_standing ? StepUp + 0.05f : _fall * dt);
-        float? ground = Ground(at);
-        // feet have width: with nothing just under the middle, the edge of something beside it holds them (there is a gap as
-        // thin as a hair between a flight of stairs and its landing)
-        for (int i = 0; i < 16 && !(ground >= lowest); i++)
-        {
-            float r = i < 8 ? 0.1f : 0.2f, turn = i % 8 * MathF.PI / 4;
-            if (Ground(at + new Vector3(MathF.Cos(turn) * r, 0, MathF.Sin(turn) * r)) is { } side && side >= lowest) ground = side;
-        }
-        _standing = ground >= lowest;
-        GlobalPosition = at with { Y = _standing ? ground!.Value : lowest };
-    }
-
-    private float? Ground(Vector3 at, float down = 3)
-    {
-        using var q = PhysicsRayQueryParameters3D.Create(at + Vector3.Up * StepUp, at + Vector3.Down * down, CollisionMask);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        return hit.Count > 0 && hit["normal"].AsVector3().Y > 0.6f ? hit["position"].AsVector3().Y : null;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -328,8 +285,8 @@ public sealed partial class Figure : CharacterBody3D
         var want = go.LengthSquared() > 0.001f ? go * Pace(go.Normalized()) : Vector3.Zero;
         flat = flat.MoveToward(want, (want.Length() < flat.Length() - 0.1f ? 16 : 11) * dt);       // weight: a moment to start, less to stop
         var was = GlobalPosition;
-        Velocity = Slide(flat, dt);
-        Stand(dt);
+        Velocity = _feet.Slide(flat, dt);
+        _feet.Stand(dt);
         _moved = (GlobalPosition - was) / dt;
         if ((Jogging || Sprinting) && !Busy && !Sneaking && !Aiming && go.LengthSquared() > 0.5f) TryClimb(go.Normalized(), true);
 

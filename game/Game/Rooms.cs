@@ -79,6 +79,12 @@ public sealed partial class Rooms : Node3D
         return found.OrderBy(x => x.D).Select(x => x.S).ToList();
     }
 
+    /// <summary>The building somebody at a place is in, if any; <paramref name="was"/>: the one they were in before.</summary>
+    public Inside? Holding(Vector3 at, Inside? was) => _loaded.Values.FirstOrDefault(i => Holds(i, at, i == was));
+    public bool AtADoor(Vector3 at) => _loaded.Values.Any(i => AtTheDoor(i, at));
+    /// <summary>On the stairs the next storey takes over a little after halfway.</summary>
+    public static int StoreyAt(Inside i, float y) => Math.Clamp((int)MathF.Floor((y - i.Model.Floor) / i.Model.StoreyHeight + 0.42f), 0, i.Model.Levels - 1);
+
     /// <summary>How far a piece in your room is from a place (m); null: another room or floor.</summary>
     private float? Away(Inside i, FurnitureItem f, Vector3 at)
     {
@@ -166,8 +172,7 @@ public sealed partial class Rooms : Node3D
         {
             var m = Here.Model;
             float y = you.GlobalPosition.Y;
-            // on the stairs the next storey takes over a little after halfway
-            Storey = Math.Clamp((int)MathF.Floor((y - m.Floor) / m.StoreyHeight + 0.42f), 0, m.Levels - 1);
+            Storey = StoreyAt(Here, y);
             Room = m.RoomAt(Here.ToBuilding(you.GlobalPosition + Vector3.Up * 0.3f));
             if (_cutting != Here) { _cutting = Here; _cut = m.Top + 1; }
         }

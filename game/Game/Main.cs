@@ -23,6 +23,7 @@ namespace Mist;
 /// --search=folder (rummages with the real keys and mouse, and counts what is found where),
 /// --needs=folder (hunger, thirst, eating, and the end),
 /// --water=folder (taps, boiling, a riverbank, a well),
+/// --infected=folder (what they notice, how they follow, fighting; with --crowd: what a crowd costs),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -51,6 +52,7 @@ public partial class Main : Node
     private TheOnesBefore _bodies = null!;
     private Job? _using;       // what your hands are busy with
     private Waters _waters = null!;
+    private Horde _horde = null!;
     private (double X, double Z) _start;
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
@@ -62,7 +64,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
@@ -104,8 +106,11 @@ public partial class Main : Node
         _rooms.World = _world;
         _bodies = new TheOnesBefore(_stash, _rooms);
         _waters = new Waters(_stash, _rooms, _world);
+        // tests of other things are left in peace; the pictures and timings have them about, but come to no harm
+        _horde = new Horde(_you, _rooms, _stash, _world) { Empty = _scripted && !_args.ContainsKey("shots"), Harmless = _args.ContainsKey("shots") };
+        _horde.Hit += Caught;
         _night = new Night();
-        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you }) _eye.World.AddChild(n);
+        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
@@ -127,6 +132,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("search", out folder)) _ = SearchTest(folder);
         else if (_args.TryGetValue("needs", out folder)) _ = NeedsTest(folder);
         else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
+        else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
         else if (_args.TryGetValue("pieces", out folder)) _ = PiecesTest(folder);
         else if (_scripted) _ = Kerbs();
     }
@@ -141,7 +147,7 @@ public partial class Main : Node
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
-        _night.Jump(); _eye.Jump(); _rooms.Jump();
+        _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump();
         _waited = 0; _patience = 1.5; _whereIn = 0;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
@@ -158,7 +164,7 @@ public partial class Main : Node
     private void OnShift(double dx, double dz)
     {
         var by = new Vector3((float)dx, 0, (float)dz);
-        _you!.Position -= by; _you.LookAtPoint -= by; _eye.Shift(by); _night.Shift(by);
+        _you!.Position -= by; _you.LookAtPoint -= by; _eye.Shift(by); _night.Shift(by); _horde.Shift(by);
     }
 
     /// <summary>The nearest dry spot to the place asked for that isn't inside a building.</summary>
@@ -186,7 +192,7 @@ public partial class Main : Node
     private void Start(string what, string clip, double atLeast, Func<bool> still, Func<string?> done)
     {
         if (_you!.Down || _you.Climbing) return;
-        if (_using != null) { Tell("One thing at a time."); return; }
+        if (_using != null || _swing != null) { Tell("One thing at a time."); return; }
         float length = _you.WithHands(clip, 3);
         _using = new Job(what, clip, Math.Max(length, atLeast), still, done) { Again = length };
         _you.Busy = true;
@@ -203,14 +209,14 @@ public partial class Main : Node
     private void StopUsing()
     {
         if (_using == null) return;
-        _using = null; _you!.Busy = false; _you.HandsDown();
+        _using = null; _you!.Busy = _swing != null; _you.HandsDown();
     }
 
     private void Needs(double delta)
     {
         var b = _stash.You;
         if (!_scripted || _args.ContainsKey("needs")) b.Tick((float)delta, _you!.Down ? 1 : Body.Effort((_you.Moved with { Y = 0 }).Length()));
-        _you!.Strength = b.Strength; _you.CanSprint = b.CanSprint;
+        _you!.Strength = b.Strength * _horde.Drag; _you.CanSprint = b.CanSprint;
         if (_using is { } u)
         {
             if (_you.Climbing || !u.Still()) { StopUsing(); Tell("You stop."); }
@@ -220,7 +226,7 @@ public partial class Main : Node
         _signs.Doing = _using is { } n ? (n.What, (float)(1 - n.Left / n.Whole), _eye.OnScreen(_you.Seen + Vector3.Up * 2.1f)) : null;
         if (b.Dead && !_you.Down)
         {
-            StopUsing(); _pack.Hide(); if (_map.Visible) _map.Toggle();
+            StopUsing(); _swing = null; _you.Busy = false; _pack.Hide(); if (_map.Visible) _map.Toggle();
             _you.Fall();
             var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
             string where = _world.WhereAmI(x, z);
@@ -286,7 +292,8 @@ public partial class Main : Node
             l.SetAnchorsAndOffsetsPreset(at, Control.LayoutPresetMode.Minsize, 14);
             return l;
         }
-        Text("Map data © OpenStreetMap contributors", Control.LayoutPreset.BottomRight, Control.GrowDirection.Begin, Control.GrowDirection.Begin, 13, 0.6f);
+        // (a line up: the keys need the whole width below)
+        Text("Map data © OpenStreetMap contributors\n ", Control.LayoutPreset.BottomRight, Control.GrowDirection.Begin, Control.GrowDirection.Begin, 13, 0.6f);
         _where = Text("", Control.LayoutPreset.BottomLeft, Control.GrowDirection.End, Control.GrowDirection.Begin, 16, 0.8f);
         _wait = Text("Finding your street...", Control.LayoutPreset.Center, Control.GrowDirection.Both, Control.GrowDirection.Both, 30, 1);
         _prompt = Text("", Control.LayoutPreset.TopLeft, Control.GrowDirection.End, Control.GrowDirection.End, 17, 1);
@@ -300,6 +307,7 @@ public partial class Main : Node
         if (_you == null) return;
         if (e is InputEventMouseButton { Pressed: true } b)
         {
+            if (b.ButtonIndex == MouseButton.Left) Strike();
             if (b.ButtonIndex == MouseButton.WheelUp) _look.Zoom = Math.Max(14, _look.Zoom - 2);
             if (b.ButtonIndex == MouseButton.WheelDown) _look.Zoom = Math.Min(46, _look.Zoom + 2);
         }
@@ -315,6 +323,7 @@ public partial class Main : Node
             case Key.I: _pack.Show(null); break;
             case Key.G: Water(); break;
             case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
+            case Key.Space when _horde.InFront(Hands.Reach).Count > 0: Strike(shove: true); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
             case Key.F: _you.TorchOn = !_you.TorchOn; break;
@@ -341,10 +350,10 @@ public partial class Main : Node
             if (_eye.Free) _eye.Turn(Held(Key.Q) - (_pack.WantsE ? 0 : Held(Key.E)), dt);
             _you.Go = _eye.Right * (Held(Key.D) - Held(Key.A)) + _eye.Ahead * (Held(Key.W) - Held(Key.S));
             _you.Jogging = Held(Key.Shift) > 0; _you.Sprinting = Held(Key.Alt) > 0;
-            _you.Aiming = !reading && !_pack.Visible && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0;
+            _you.Aiming = !reading && !_pack.Visible && Input.IsMouseButtonPressed(MouseButton.Right) || Held(Key.Ctrl) > 0 || _swing != null;
             var spot = GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
             _you.LookAtPoint = _eye.Under(spot, _you.GlobalPosition.Y + 1);
-            if (_you.Aiming)
+            if (_you.Aiming && _swing == null)
             {
                 var off = (spot - Vector2.One * 0.5f).Clamp(-Vector2.One * 0.5f, Vector2.One * 0.5f) * 2;
                 lean = (_eye.Right * off.X - _eye.Ahead * off.Y) * _look.Zoom * 0.22f;
@@ -363,7 +372,8 @@ public partial class Main : Node
         }
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
         _bodies.Update(x, z, _you.Down);
-        if (!_you.Frozen) { _waters.Look(_you, delta); _stash.Tick(delta); Needs(delta); }
+        if (!_you.Frozen) { _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
+        _horde.Update(delta);
         Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);
@@ -371,7 +381,7 @@ public partial class Main : Node
         if ((_whereIn -= delta) < 0)
         {
             _whereIn = 1;
-            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Q E turn   Wheel distance   F torch   R search   I backpack   M map   1-4 the air   Tab look menu";
+            _where.Text = $"{_world.WhereAmI(x, z)}{Indoors()}\nWASD walk   Shift jog   Alt sprint   C sneak   Space climb   Right mouse aim   Left mouse hit   Q E turn   Wheel distance   F torch   R search   I backpack   M map   1-4 the air   Tab look menu";
         }
     }
 

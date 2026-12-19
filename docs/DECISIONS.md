@@ -89,8 +89,24 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   everybody, and it's remembered. Endless taps would have made thirst pointless. Wells, hand pumps and springs are the real map's,
   clean and endless. Rivers and lakes are endless and make you ill unless boiled: at any kitchen cooker, with matches or a lighter
   (not used up), eight seconds. Measured: the taps add 21 minutes of walking to the 7 a flat's bottles hold; food is 21.
+- **D38, 19 Dec 2026. The danger is infected people** (Tom: "Infected people"). Slow (1.2 to 1.6 m/s; a walk is 1.8), easy alone,
+  deadly together: four at once, standing still, leave you 25 to 45 of 100 health with a hammer or bare hands. Why they are
+  infected, and what they're called, is Tom's to write; nothing about it is in the game.
+- **D39, 19 Dec 2026. Where they live follows from the map** (how much of the ground is built on), in squares of 48 m with fixed
+  names, so it's the same for everybody; the stash remembers who was killed. Within 78 m: 3 at the start, 13 on Marszalkowska, 1 in a
+  village, 0 in the forest. They appear between 34 and 78 m away, never in view at the usual distance.
+- **D40, 19 Dec 2026. They follow your own footsteps**, no route-finding: through doors and up stairs because you went there. They
+  can't climb, so fences matter. They see in front of them, through
+  wire fences too (15 m, 20 with your torch on, 8 when you sneak) and hear you (1.5 m
+  sneaking, 5 walking, 13 jogging, 22 sprinting). One that sees you makes those within 9 m look up.
+- **D41, 19 Dec 2026. Fighting**: the left button uses the best of axe, hammer, kitchen knife, saucepan, screwdriver and scissors in
+  the backpack, or shoves; Space shoves one in front of you (else it climbs); one lying down gets the boot. First numbers, in
+  `Fighting.cs`.
 
 ## Open
+
+- **Being bitten** only hurts. Should it infect you, and could your old self get up again?
+- **Infected, not there yet:** the weapon isn't seen in your hand, they make no sound, none start indoors, nothing in their pockets.
 
 - **Not there yet:** cooking (dry rice is refused until then; a cooker only boils water), tin openers, village wells (Baltic Drive
   adds its own where the map has none), boiling on a fire outdoors.

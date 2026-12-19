@@ -31,15 +31,19 @@ public sealed partial class Signs : Control
 
     public static Texture2D Icon(string name) => _icons.TryGetValue(name, out var t) ? t : _icons[name] = ResourceLoader.Load<Texture2D>($"res://Assets/UI/bar_icons/icon_{name}.png");
 
+    /// <summary>Red at the edges: you were hit.</summary>
+    public void Flash() => _hurt = 1;
+    private double _hurt;
+
     public void Say(string what) { _said = what; _saidFor = 3.5; }
     public string Said => _saidFor > 0 ? _said : "";
 
     public override void _Process(double delta)
     {
-        _now += delta; _saidFor -= delta;
+        _now += delta; _saidFor -= delta; _hurt = Math.Max(0, _hurt - delta * 2.2);
         _dark = Over != null ? Math.Min(1, _dark + delta / 2.5) : 0;
         var b = _you();
-        bool any = Over != null || Doing != null || _saidFor > 0 || Body.Hurt(b.Health).Level + Body.Thirsty(b.Water).Level + Body.Hungry(b.Food).Level > 0;
+        bool any = _hurt > 0 || Over != null || Doing != null || _saidFor > 0 || Body.Hurt(b.Health).Level + Body.Thirsty(b.Water).Level + Body.Hungry(b.Food).Level > 0;
         if (any || _drawn) QueueRedraw();       // (once more after the last of it, to wipe it)
         _drawn = any;
     }
@@ -58,11 +62,13 @@ public sealed partial class Signs : Control
         {
             DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.01f, 0.02f, 0.015f, (float)_dark * 0.86f));
             float a = (float)Math.Clamp(_dark * 2 - 1, 0, 1), mid = Size.Y * 0.42f;
-            Line($"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
+            Line(b.Cause == Body.Infected ? "The infected caught you." : $"You died of {b.Cause}.", mid, 40, new Color(Paper, a));
             Line($"{Over}, after {Span(b.Lived)}.", mid + 42, 19, new Color(Paper, a * 0.8f));
             Line("Enter: somebody else tries. Your things stay where you fell.", mid + 110, 17, new Color(Bad[1], a));
             return;
         }
+        if (_hurt > 0)
+            for (int i = 0; i < 12; i++) DrawRect(new Rect2(Vector2.Zero, Size).Grow(-i * 9), new Color(0.75f, 0.08f, 0.05f, (float)_hurt * 0.4f * (1 - i / 12f)), false, 9);
         var signs = new[] { ("health", Body.Hurt(b.Health)), ("water", Body.Thirsty(b.Water)), ("food", Body.Hungry(b.Food)) };
         float y = Size.Y * 0.30f;
         for (int i = 0; i < signs.Length; i++)

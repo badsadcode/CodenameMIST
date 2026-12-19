@@ -26,6 +26,9 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `TheOnesBefore.cs`: shows those who died where they fell; `Stash.cs` keeps who lies where (`Gone`) and what's on them.
 - `Waters.cs`: which tap, well, river or cooker is in front of you and what G does there; `Stash.cs` keeps what's left in the
   taps. Check: `-- --water=<folder>`. Anything that takes a moment (eating, filling) is a `Job` in `Main.cs`.
+- `Horde.cs` (who lives where, your footsteps, noise), `Infected.cs` (one of them), `Fighting.cs` (hitting back), `Feet.cs` (how
+  you and they walk). Check: `-- --infected=<folder>`; what a crowd costs: add `--crowd` and run it alone. Other tests have none
+  about, except `--shots`, where they do no harm.
 - Noise in shaders: hash whole numbers (air.gdshader). The usual `fract()` hash tears this far from the map's centre.
 - Movement: `Figure.cs`; after touching it, run the game with `-- --kerbs` (stuck 0 times, no wall slide
   above its limit) and `-- --fences=<folder>`. `bash tools/rooms.sh <folder>` walks into four

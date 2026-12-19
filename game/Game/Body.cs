@@ -45,6 +45,17 @@ public sealed class Body
         if (Health <= 0) { Health = 0; Healing = 0; }
     }
 
+    /// <summary>One of the infected got you.</summary>
+    public void Hit(float by)
+    {
+        Health = MathF.Max(0, Health - by); Healing = 0;
+        _cause = Infected;
+    }
+
+    public const string Infected = "infected";
+    /// <summary>How it ended, in words, from the cause.</summary>
+    public static string Fate(string cause) => cause == Infected ? "caught by the infected" : "died of " + cause;
+
     // ---- what goes in ----------------------------------------------------------------------------------------------------
 
     /// <summary>What you'd do with a thing: eat, drink or use it; null when it isn't for that.</summary>

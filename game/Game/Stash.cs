@@ -130,6 +130,12 @@ public sealed class Stash
         return n;
     }
 
+    // ---- the infected -----------------------------------------------------------------------------------------------------
+
+    private readonly HashSet<string> _killed = new();
+    public bool Killed(string key) => _killed.Contains(key);
+    public void Kill(string key) { if (_killed.Add(key)) Touch(); }
+
     // ---- water ---------------------------------------------------------------------------------------------------------------
 
     /// <summary>What's left in each tap that was tried, in half bottles.</summary>
@@ -234,7 +240,7 @@ public sealed class Stash
         if (_unsaved >= 0 && (_unsaved -= dt) < 0) Save();
     }
 
-    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
+    private sealed class File2 { public int Version { get; set; } = 1; public double[] You { get; set; } = []; public List<string> Killed { get; set; } = new(); public Dictionary<string, int> Taps { get; set; } = new(); public List<object[]> Pack { get; set; } = new(); public List<Gone> Gone { get; set; } = new(); public Dictionary<string, Held> Opened { get; set; } = new(); }
     private sealed class Held { public string Furniture { get; set; } = ""; public List<object[]> Things { get; set; } = new(); }
     private readonly Dictionary<string, string> _kinds = new();       // what sort of piece each is, to lay it out the same after loading
 
@@ -245,7 +251,7 @@ public sealed class Stash
         _unsaved = -1; _sinceSave = 0;
         try
         {
-            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
+            var f = new File2 { You = [You.Health, You.Food, You.Water, You.Healing, You.Lived], Pack = Write(Pack), Killed = _killed.ToList(), Taps = _taps, Gone = Gone, Opened = _opened.ToDictionary(o => o.Key, o => new Held { Furniture = _kinds.GetValueOrDefault(o.Key, ""), Things = Write(o.Value) }) };
             string fresh = _path + ".new";       // whole or not at all: a crash while writing must not eat the backpack
             File.WriteAllText(fresh, JsonSerializer.Serialize(f));
             File.Move(fresh, _path, true);
@@ -268,6 +274,7 @@ public sealed class Stash
             if (doc.RootElement.TryGetProperty("You", out var y) && y.GetArrayLength() >= 5)       // (saves from before hunger have none)
                 You = new Body { Health = y[0].GetSingle(), Food = y[1].GetSingle(), Water = y[2].GetSingle(), Healing = y[3].GetSingle(), Lived = y[4].GetDouble() };
             if (You.Dead) You = new Body();       // the game was left on the last page: their things lie where they fell
+            if (doc.RootElement.TryGetProperty("Killed", out var killed)) foreach (var k in killed.EnumerateArray()) _killed.Add(k.GetString()!);
             if (doc.RootElement.TryGetProperty("Taps", out var taps)) foreach (var t in taps.EnumerateObject()) _taps[t.Name] = t.Value.GetInt32();
             if (doc.RootElement.TryGetProperty("Gone", out var gone)) Gone.AddRange(gone.Deserialize<List<Gone>>()!);
             Read(doc.RootElement.GetProperty("Pack"), Pack);
