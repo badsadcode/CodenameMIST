@@ -183,10 +183,26 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   - **Where a bridge begins it still lies on the ground**: there the ground makes room as under a street, and a lower road's pavement
     that climbs the bank under the deck is left out. Lamps and tram poles stand on the bridge.
 - **D68, 20 Dec 2026. A bridge over your head opens round you**, as leaves do, or you couldn't see yourself under it. Old bridges too.
+- **D69, 20 Dec 2026. The new roads all over Poland, made while you play** (Tom: "Go for all of Poland"). This replaces the three areas
+  built as a whole and kept on disk (D65, D67).
+  - **Pieces of 256 m**, the nearest first, ready to 400 m round you before you start and to 640 m while you walk. Built beforehand, the
+    country would take far too much room; the street lines alone are one file of 439 MB (`map/poland.roads`, not in git).
+  - **Neighbours meet because what a road looks like is local.** Each piece is built with every road that comes within 60 m, whole, and then
+    trimmed to its square. In the middle of Warsaw pieces and one big build differ at 0.003 % of spots, none of it at the borders.
+  - **One thing isn't local and is settled beforehand** (`tools/pack_roads`): whether the other half of a divided road runs beside it.
+  - **Squares drawn as compound shapes** count too; holes in them are paved over.
+  - **An old paved square or yard goes only where ours cover most of it.**
+  - **Over a tunnel** a street or track is as high as the map has it: the "ground" there is the tunnel's floor.
+  - **What it costs:** walking is as smooth as with the old roads, even at 9 m/s; travelling into a big city takes some 4 s instead of
+    under one. Roadworks 0.4 made that possible (50 MB of garbage a piece instead of 1 GB), and the ground is measured once for all
+    the pieces that share a spot. Our own code is now optimised in debug builds too.
+- **D70, 20 Dec 2026. Test windows are moved off the screens by us** (`TestWindow.cs`), and told in Windows' own way never to take the
+  keyboard. Godot's switch for that (D63) hid the open window, and Windows showed Tom a grey one in its place; and Godot no longer
+  puts a window where `--position` asks if that is off every screen.
 
 ## Open
 
-- **Roadworks, not there yet:** tunnels (still the old ones), tram stops and switches; all of Poland needs the roads made in pieces during the map build; car parks still have the map's coarse grey patches round them.
+- **Roadworks, not there yet:** tunnels (still the old ones), tram stops and switches; where trams cross a road tunnel (Katowice, the Rondo) they can still dip under its lid, as with the old roads; car parks still have the map's coarse grey patches round them.
 
 - **The title:** "Rotland" was Tom's idea, but a zombie survival game of that name is announced on Steam for 2027. Taken.
 
@@ -199,8 +215,10 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could
   fill searched wardrobes again. Fine for now; needs an answer before anybody has a save they care about.
 
-- **When a building hides you.** Turning the camera (D10) isn't enough in the dense parts of Warsaw. Tom tried it there and wants to
-  think; left as it is for now.
+- **When a building hides the view.** Turning the camera (D10) isn't enough in the dense parts of Warsaw. Tom's idea, for later (20 Dec
+  2026): the game may be cruel, but fair. Somebody whom your figure could really see, but a building hides from the camera, gets a thin
+  green outline: only when the figure faces them and they are within sight. Walls count from the figure's eyes, so an outline never
+  gives away what it couldn't see.
 
 - **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
   (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's

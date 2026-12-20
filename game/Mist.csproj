@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>Mist</RootNamespace>
+    <!-- also in debug builds: the roads, the ground and the trees are made while you play -->
+    <Optimize>true</Optimize>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Baltic>../../BalticDrive/Game</Baltic>

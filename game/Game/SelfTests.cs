@@ -49,6 +49,18 @@ public partial class Main
             if (wall.Length() < 0.9f) continue;
             wall = wall.Normalized();
             var (px, _, pz) = WorldOrigin.ToWorld(at + wall * 0.5f);
+            // only where the wall is whole for as far as the figure slides: beside a pillar or a passage it just walks in
+            var along = wall.Rotated(Vector3.Up, Mathf.Pi / 2);
+            var gaps = new List<string>(); int open = 0;
+            for (float s = -2.5f; s <= 2.5f; s += 0.25f)
+            {
+                var chest = WorldOrigin.ToLocal(px, _world.Height(px, pz) + 1, pz) + along * s;
+                var ahead = space.IntersectRay(PhysicsRayQueryParameters3D.Create(chest, chest - wall * 3, Bodies.Buildings));
+                float far = ahead.Count == 0 ? 99 : chest.DistanceTo(ahead["position"].AsVector3());
+                if (far > 0.6f) open++;
+                gaps.Add(far > 90 ? "-" : FormattableString.Invariant($"{far:F1}"));
+            }
+            if (open > 0) { GD.Print($"[Wall] not whole: left out ({px:F0}, {pz:F0}; metres to it every 25 cm: {string.Join(" ", gaps)})"); continue; }
             foreach (float turn in new[] { 30f, 60f })
             {
                 _march = Vector3.Zero;
@@ -59,7 +71,7 @@ public partial class Main
                 var was = _you.GlobalPosition;
                 for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
                 float speed = ((_you.GlobalPosition - was) with { Y = 0 }).Length() / 0.5f;
-                GD.Print($"[Wall] pushing {turn:F0} degrees off straight: slides at {speed:F2} m/s; should be at most {Figure.Walk * MathF.Sin(Mathf.DegToRad(turn)):F2}");
+                GD.Print($"[Wall] pushing {turn:F0} degrees off straight: slides at {speed:F2} m/s; should be at most {Figure.Walk * MathF.Sin(Mathf.DegToRad(turn)):F2}{(speed > Figure.Walk * MathF.Sin(Mathf.DegToRad(turn)) * 1.05f ? $"; building {tile.OriginX + b.Cx:F0}, {tile.OriginZ + b.Cz:F0}, stood at {px:F1}, {pz:F1}, {was.DistanceTo(WorldOrigin.ToLocal(px, _world.Height(px, pz), pz)):F1} m from there when measured, wall hit {at.Y - WorldOrigin.ToLocal(px, _world.Height(px, pz), pz).Y:F1} m up; {Holding()}" : "")}");
             }
             n++;
         }

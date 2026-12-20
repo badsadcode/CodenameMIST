@@ -47,8 +47,8 @@ def fetch_tecton():
 
 fetch_tecton()
 
-# Roadworks makes the roads of the places in game/Data/roads: one fixed version of it, like Tecton.
-ROADWORKS, ROADWORKS_VERSION = Path(os.environ.get("ROADWORKS", ROOT.parent / "Roadworks")), "6d3065b"
+# Roadworks makes the roads (game/Game/NewRoads.cs): one fixed version of it, like Tecton.
+ROADWORKS, ROADWORKS_VERSION = Path(os.environ.get("ROADWORKS", ROOT.parent / "Roadworks")), "c2d15f9"
 
 def fetch_roadworks():
     target, stamp = ROOT / "lib/Roadworks", ROOT / "lib/Roadworks/version.txt"
@@ -73,7 +73,7 @@ CODE = {
         ("if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n",
          "if (" + NEW + ".Replace(ctx.Ox + mx, ctx.Oz + mz, s.Road)) { }\n            else if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n"),
         ("if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size) continue;\n",
-         "if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size || (j.Elevated ? " + NEW + ".Bridged(ctx.Ox + cx, ctx.Oz + cz) : " + NEW + ".Here(ctx.Ox + cx, ctx.Oz + cz))) continue;\n"),
+         "if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size || " + NEW + ".Instead(ctx, jr)) continue;\n"),
         ("        AddGapFills(ctx, size, lod, geo);\n", "        " + NEW + ".AddTo(ctx.Ox, ctx.Oz, geo);\n        AddGapFills(ctx, size, lod, geo);\n"),
         ("if (mx < 0 || mx >= size || mz < 0 || mz >= size) continue;\n                if (ja.OffX",
          "if (mx < 0 || mx >= size || mz < 0 || mz >= size || " + NEW + ".Here(ctx.Ox + mx, ctx.Oz + mz)) continue;\n                if (ja.OffX"),
@@ -93,7 +93,10 @@ CODE = {
          "            bool ours = (road == null || !road.IsRail) && " + NEW + ".Here(Ox + lx, Oz + lz) && !" + NEW + ".Kept(this, lx, lz);\n            bool loose = road != null && (road.Unpaved || road.IsRail);\n"),
         ("            dirt = MathF.Max(dirt, loose", "            if (!ours) dirt = MathF.Max(dirt, loose"),
         ("            if (depress > 0f) h -=", "            if (depress > 0f && !ours) h -="),
-        ("        // a stream's channel (D148), after the roads", "        " + NEW + ".Ground(Ox + lx, Oz + lz, depress, ref h, ref dirt);\n        // a stream's channel (D148), after the roads"),
+        ("        // a stream's channel (D148), after the roads", "        if (!_bare) " + NEW + ".Ground(Ox + lx, Oz + lz, depress, ref h, ref dirt);\n        // a stream's channel (D148), after the roads"),
+        # the ground our roads are built on: as it is before they change it
+        ("    public float Height(float lx, float lz, float depress, out float dirt)\n",
+         "    public float Height(float lx, float lz, float depress, out float dirt) => Height(lx, lz, depress, out dirt, false);\n\n    public float Bare(float lx, float lz) => Height(lx, lz, 0, out _, true);\n\n    private float Height(float lx, float lz, float depress, out float dirt, bool _bare)\n"),
     ],
     "World/MapContentStreamer.cs": [
         ("        if (!geo.Buildings.Empty) node", "        if (" + NEW + ".Lawns(key) is { } lawns) node.AddChild(new MeshInstance3D { Mesh = lawns, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });\n        if (!geo.Buildings.Empty) node"),

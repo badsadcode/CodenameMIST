@@ -85,7 +85,7 @@ public partial class Main : Node
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
         // its window never takes the keyboard: somebody may be typing elsewhere, and their keys would end up in the test
-        if (_scripted) DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
+        if (_scripted) TestWindow.PutAway();
         if (_scripted) { _tests = $"user://test_{OS.GetProcessId()}_"; WorldClock.FilePath = _tests + "clock.json"; }
         // tests run by the normal rules, whatever the player has changed
         if (_scripted) Rules.Normal(); else _news = Rules.Open(ProjectSettings.GlobalizePath("user://sandbox.json")) ?? "";
@@ -177,11 +177,11 @@ public partial class Main : Node
         if (NewRoads.On != (_look.Roads == 0)) { NewRoads.On = _look.Roads == 0; Travel(x, z); }
         if (!_streets)
         {
-            if (!NewRoads.Prepare(_world, x, z, 300)) { _waited = 0; return; }
+            if (!NewRoads.Prepare(_world, x, z, 400, true)) { _waited = 0; return; }
             _streets = true;
             _you!.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);      // a pavement may have come under your feet
         }
-        else if ((_streetsIn -= delta) < 0) { _streetsIn = 2; NewRoads.Prepare(_world, x, z, 1000); }
+        else if ((_streetsIn -= delta) < 0) { _streetsIn = 0.25; NewRoads.Prepare(_world, x, z, 640, false); }
     }
 
     /// <summary>Straight to another place in Poland (T on the map).</summary>

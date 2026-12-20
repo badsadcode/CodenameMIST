@@ -9,6 +9,9 @@ lib/Tecton/
 lib/Baltic/
 lib/Roadworks/
 
+# The street lines of the whole country (tools/read_osm.py, tools/pack_roads)
+/map/
+
 # What Tom drops in for us; what is used is copied into game/ with its credit
 Inbox/
 

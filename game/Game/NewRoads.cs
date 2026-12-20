@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using BalticDrive.Map;
 using BalticDrive.World;
 using Godot;
 using Roadworks;
 using Roadworks.Geometry;
+using Roadworks.Osm;
 using Roadworks.Planning;
 using Roadworks.Recipes;
 using Surface = Roadworks.Recipes.Surface;
@@ -17,46 +17,59 @@ using Surface = Roadworks.Recipes.Surface;
 namespace Mist;
 
 /// <summary>
-/// A test: roads, pavements, car parks and squares made by Roadworks, where we have a recipe for the place (game/Data/roads). There
-/// they replace Baltic Drive's: the changed copies of its files (tools/borrow.py, CODE) ask here which of its roads to leave out,
-/// how the ground and the posts make room, and take our surfaces into the squares it streams.
-/// A place takes some seconds to build, so it is done ahead in the background and kept in user://roads.
+/// Roads, pavements, car parks, squares, tram tracks and bridges made by Roadworks, everywhere in Poland. They replace Baltic
+/// Drive's: the changed copies of its files (tools/borrow.py, CODE) ask here which of its roads to leave out, how the ground and the
+/// posts make room, and take our surfaces into the squares it streams.
+/// They are made while you play, in pieces of 256 m, well before you get there. Each is built from the street lines (RoadStore) of
+/// a little more than its own square and then trimmed, so that it meets its neighbours: what a road looks like somewhere only depends
+/// on what is within a few dozen metres (D69).
 /// </summary>
 public static class NewRoads
 {
     /// <summary>The look menu's switch. Whoever changes it has the streets loaded again.</summary>
     public static volatile bool On = true;
 
-    /// <summary>Change it when what is kept on disk changes.</summary>
-    private const int Format = 5;
     /// <summary>How high the road's surface lies over the ground that Baltic Drive levels for it.</summary>
     private const float Bias = 0.10f;
     private const float Square = MapContentStreamer.CellSize;
     private const double Raster = 0.5, Far = 4;
+    private const double Side = 2 * Square, Margin = 60, Rim = 8;       // a piece; how much more is built; how much more is drawn as a picture
+    private const double Lap = 0.01;                                    // neighbours lie this far over each other, against hairlines
 
     private enum Is : byte { Nothing, Walked, Driven, Grass }
 
-    private sealed class Place
+    private sealed class Piece
     {
-        public string Name = "", File = "";
-        public double X, Z;                       // where the recipe's [0, 0] lies in the world
-        public double MinX, MinZ, MaxX, MaxZ;     // the piece's reach, world metres
+        public int X, Z;                          // which one: its corner is at X * Side, Z * Side
         public Task? Building;
-        // the piece as a picture, two spots a metre: what is there, how high it is raised (cm), how far it is to it (8ths of a metre)
-        public int W, H;
-        public byte[] Kind = [], Lift = [], Away = [];
+        public bool Empty = true;                 // no roads here
+        // the piece as a picture, two spots a metre: what is there, how far it is to it (8ths of a metre), and how much higher than the
+        // bare ground the nearest of it lies (cm)
+        public const int W = (int)((Side + 2 * Rim) / Raster);
+        public byte[] Kind = [], Away = [];
+        public short[] Rise = [];
         public byte[] Deck = [];                 // where our bridges are: 1 where one walks, 2 where one drives
         public readonly Dictionary<(long, long), MeshData> Hard = new(), Lawn = new();
 
         public int Spot(double x, double z)
         {
-            int i = (int)Math.Floor((x - MinX) / Raster), j = (int)Math.Floor((z - MinZ) / Raster);
-            return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i;
+            int i = (int)Math.Floor((x - X * Side + Rim) / Raster), j = (int)Math.Floor((z - Z * Side + Rim) / Raster);
+            return i < 0 || j < 0 || i >= W || j >= W ? -1 : j * W + i;
         }
     }
 
-    private static List<Place>? _known;
-    private static volatile Place[] _ready = [];
+    private static RoadStore? _store;
+    private static bool _opened;
+    private static readonly Dictionary<(int, int), Piece> _pieces = new();         // main thread only
+    // those that are ready, as a table that repeats every 64 pieces (16 km): it is asked many thousand times by many threads
+    private const int Around = 64;
+    private static readonly Piece?[] _ready = new Piece?[Around * Around];
+
+    private static int Index(double v) => (int)Math.Floor(v / Side);
+
+    private static Piece? At(double x, double z) => At(Index(x), Index(z));
+
+    private static Piece? At(int px, int pz) => On && Volatile.Read(ref _ready[(pz & Around - 1) * Around + (px & Around - 1)]) is { } p && p.X == px && p.Z == pz ? p : null;
 
     // ---- what the rest of the world asks ---------------------------------------------------------------------------------
 
@@ -64,15 +77,10 @@ public static class NewRoads
     private static double Away(double x, double z, out Is kind, out float lift)
     {
         kind = Is.Nothing; lift = 0;
-        if (!On) return Far;
-        foreach (var p in _ready)
-        {
-            int s = p.Spot(x, z);
-            if (s < 0) continue;
-            kind = (Is)p.Kind[s]; lift = p.Lift[s] / 100f;
-            return p.Away[s] / 8.0;
-        }
-        return Far;
+        if (At(x, z) is not { Empty: false } p) return Far;
+        int s = p.Spot(x, z);
+        kind = (Is)p.Kind[s]; lift = p.Rise[s] / 100f;
+        return p.Away[s] / 8.0;
     }
 
     /// <summary>On our roads, or right beside them.</summary>
@@ -87,11 +95,7 @@ public static class NewRoads
     /// <summary>One of our bridges passes here.</summary>
     public static bool Bridged(double x, double z) => Decked(x, z) != 0;
 
-    private static byte Decked(double x, double z)
-    {
-        if (On) foreach (var p in _ready) if (p.Spot(x, z) is >= 0 and var s) return p.Deck[s];
-        return 0;
-    }
+    private static byte Decked(double x, double z) => At(x, z) is { Empty: false } p ? p.Deck[p.Spot(x, z)] : (byte)0;
 
     /// <summary>A lamp or a tram's pole on one of our bridges: how high it stands, and off the carriageway, up to 4 m away. NaN:
     /// there is no bridge, or it stays above <paramref name="below"/>, the wire the pole is for.</summary>
@@ -118,11 +122,39 @@ public static class NewRoads
         return deck;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapJunction, object> _instead = new();
+
+    /// <summary>Whether one of Baltic Drive's junctions, squares or yards is left out because ours lie there. A street of ours across
+    /// the middle of a square isn't enough: most of the square has to be ours.</summary>
+    public static bool Instead(MapContext ctx, MapJunctionRef r)
+    {
+        if (!On) return false;
+        var j = r.J;
+        double ox = ctx.Ox + r.OffX, oz = ctx.Oz + r.OffZ;
+        if (j.Elevated) return Bridged(ox + j.Cx, oz + j.Cz);
+        if (!j.Paved && !j.Pedestrian) return Here(ox + j.Cx, oz + j.Cz);
+        if (_instead.TryGetValue(j, out var known)) return (bool)known;
+        int inside = 0, ours = 0; bool sure = true;
+        const int n = 12;
+        for (int a = 0; a < n; a++)
+            for (int b = 0; b < n; b++)
+            {
+                float x = j.MinX + (j.MaxX - j.MinX) * (a + 0.5f) / n, z = j.MinZ + (j.MaxZ - j.MinZ) * (b + 0.5f) / n;
+                if (!j.Contains(x, z)) continue;
+                inside++;
+                if (OnIt(ox + x, oz + z)) ours++;
+                else if (At(ox + x, oz + z) == null) sure = false;      // not made yet: ask again
+            }
+        bool instead = inside == 0 ? Here(ox + j.Cx, oz + j.Cz) : ours * 2 > inside;
+        if (sure) _instead.AddOrUpdate(j, instead);
+        return instead;
+    }
+
     /// <summary>Inside an old square or yard that stays: its ground keeps out of the way as before, and nothing grows on it.</summary>
     public static bool Kept(MapContext ctx, float lx, float lz)
     {
         foreach (var r in ctx.Junctions)
-            if ((r.J.Paved || r.J.Pedestrian) && !r.J.Elevated && !r.J.Ghost && r.J.Contains(lx - r.OffX, lz - r.OffZ) && !Here(ctx.Ox + r.OffX + r.J.Cx, ctx.Oz + r.OffZ + r.J.Cz)) return true;
+            if ((r.J.Paved || r.J.Pedestrian) && !r.J.Elevated && !r.J.Ghost && r.J.Contains(lx - r.OffX, lz - r.OffZ) && !Instead(ctx, r)) return true;
         return false;
     }
 
@@ -131,7 +163,8 @@ public static class NewRoads
     {
         double away = Away(x, z, out var kind, out float lift);
         if (away >= 1.25) return;
-        if (depress > 0) h -= depress * (1 - MapContext.Smooth(0.15f, 1.25f, (float)away));
+        // (a street that goes down to a bridge takes the ground with it)
+        if (depress > 0) h -= (depress + Math.Max(0, -lift)) * (1 - MapContext.Smooth(0.15f, 1.25f, (float)away));
         else if (away <= 0) h += Bias + lift;
         if (away <= 0) dirt = kind == Is.Grass ? 0 : 1;
     }
@@ -160,17 +193,14 @@ public static class NewRoads
     /// <summary>Puts our surfaces into the square that is being made (on a worker thread).</summary>
     public static void AddTo(double ox, double oz, MapChunkGeometry geo)
     {
-        if (!On) return;
         var key = ((long)Math.Round(ox / Square), (long)Math.Round(oz / Square));
-        foreach (var p in _ready)
-        {
-            if (!p.Hard.TryGetValue(key, out var m)) continue;
-            int first = geo.Roads.V.Count;
-            geo.Roads.V.AddRange(m.V); geo.Roads.N.AddRange(m.N); geo.Roads.UV.AddRange(m.UV); geo.Roads.UV2.AddRange(m.UV2); geo.Roads.C.AddRange(m.C);
-            foreach (int i in m.I) geo.Roads.I.Add(first + i);
-            Solid(m, geo);
-            if (p.Lawn.TryGetValue(key, out var l)) Solid(l, geo);
-        }
+        if (_store != null && At(ox + Square / 2, oz + Square / 2) == null) Interlocked.Increment(ref Late);
+        if (At(ox + Square / 2, oz + Square / 2) is not { Empty: false } p || !p.Hard.TryGetValue(key, out var m)) return;
+        int first = geo.Roads.V.Count;
+        geo.Roads.V.AddRange(m.V); geo.Roads.N.AddRange(m.N); geo.Roads.UV.AddRange(m.UV); geo.Roads.UV2.AddRange(m.UV2); geo.Roads.C.AddRange(m.C);
+        foreach (int i in m.I) geo.Roads.I.Add(first + i);
+        Solid(m, geo);
+        if (p.Lawn.TryGetValue(key, out var l)) Solid(l, geo);
         static void Solid(MeshData m, MapChunkGeometry geo)
         {
             if (geo.PavedFaces == null) return;
@@ -184,163 +214,301 @@ public static class NewRoads
     /// <summary>The grass in medians and verges: it looks like the ground round it. Main thread.</summary>
     public static ArrayMesh? Lawns((long, long) key)
     {
-        if (!On) return null;
-        foreach (var p in _ready) if (p.Lawn.TryGetValue(key, out var m)) return m.ToMesh(_lawn ??= GD.Load<Material>("res://Shaders/terrain.tres"));
-        return null;
+        return At((key.Item1 + 0.5) * Square, (key.Item2 + 0.5) * Square) is { } p && p.Lawn.TryGetValue(key, out var m) ? m.ToMesh(_lawn ??= GD.Load<Material>("res://Shaders/terrain.tres")) : null;
     }
 
     // ---- building --------------------------------------------------------------------------------------------------------
 
-    /// <summary>Sees to it that the roads round a spot are there, or on their way. True: nothing to wait for.</summary>
-    public static bool Prepare(MapWorld world, double x, double z, double within)
+    /// <summary>Sees to it that the roads round a spot are there, or on their way, the nearest first. Main thread. True: nothing to
+    /// wait for.</summary>
+    /// <param name="hurry">Somebody waits for them: with half the machine, not two at a time.</param>
+    public static bool Prepare(MapWorld world, double x, double z, double within, bool hurry)
     {
         if (!On) return true;
-        _known ??= Find();
-        bool ready = true;
-        foreach (var p in _known)
+        if (!_opened)
         {
-            double dx = Math.Max(0, Math.Abs(x - p.X) - 900), dz = Math.Max(0, Math.Abs(z - p.Z) - 900);
-            if (dx * dx + dz * dz > within * within) continue;
-            p.Building ??= Task.Run(() => Make(world, p));
-            ready &= p.Building.IsCompleted;
+            _opened = true;
+            string file = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "../map/poland.roads"));
+            try { _store = new RoadStore(file); }
+            catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushError($"[NewRoads] the old roads stay: {e.Message} (tools/pack_roads makes the file)"); }
         }
-        return ready;
+        if (_store == null) return true;
+        double Off(Piece p) => Math.Max(Math.Max(p.X * Side - x, x - (p.X + 1) * Side), Math.Max(p.Z * Side - z, z - (p.Z + 1) * Side));
+        for (int pz = Index(z - within); pz <= Index(z + within); pz++)
+            for (int px = Index(x - within); px <= Index(x + within); px++)
+                if (!_pieces.ContainsKey((px, pz))) _pieces[(px, pz)] = new Piece { X = px, Z = pz };
+        int room = (hurry ? Math.Clamp(System.Environment.ProcessorCount / 2, 2, 8) : 2) - _pieces.Values.Count(p => p.Building is { IsCompleted: false });
+        foreach (var p in _pieces.Values.Where(p => p.Building == null && Off(p) <= within).OrderBy(Off).Take(Math.Max(0, room)).ToList()) p.Building = Task.Run(() => Make(world, p));
+        // what lies far behind is forgotten
+        Levelled.Forget(x, z, 2500);
+        foreach (var p in _pieces.Values.Where(p => Off(p) > 1500 && p.Building is null or { IsCompleted: true } && Off(p) > 1500).ToList())
+        {
+            _pieces.Remove((p.X, p.Z));
+            ref var slot = ref _ready[(p.Z & Around - 1) * Around + (p.X & Around - 1)];
+            if (slot == p) slot = null;
+        }
+        return _pieces.Values.All(p => Off(p) > within || p.Building is { IsCompleted: true });
     }
 
-    private static List<Place> Find()
+    /// <summary>Squares that were made before our roads for them were there: they have the old ones. Should stay 0.</summary>
+    public static int Late;
+
+    /// <summary>Along the edges between pieces near a spot, every half metre: both sides of them, for the tests.</summary>
+    public static IEnumerable<(double X, double Z, bool AlongX)> Edges(double x, double z, double within)
     {
-        var found = new List<Place>();
-        string dir = ProjectSettings.GlobalizePath("res://Data/roads");
-        if (!Directory.Exists(dir)) return found;
-        foreach (string f in Directory.GetFiles(dir, "*.recipe.json").Order())
-        {
-            // only where it is, for now: the rest is read when somebody comes near
-            var place = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f)).RootElement.GetProperty("place");
-            found.Add(new Place { Name = Path.GetFileName(f).Replace(".recipe.json", ""), File = f, X = place.GetProperty("east").GetDouble(), Z = -place.GetProperty("north").GetDouble() });
-        }
-        return found;
+        for (int k = Index(x - within) + 1; k * Side <= x + within; k++) for (double s = z - within; s <= z + within; s += 0.5) yield return (k * Side, s, false);
+        for (int k = Index(z - within) + 1; k * Side <= z + within; k++) for (double s = x - within; s <= x + within; s += 0.5) yield return (s, k * Side, true);
     }
 
-    private static void Make(MapWorld world, Place p)
+    /// <summary>How long the pieces took since this was last asked, for the tests.</summary>
+    public static string Times()
+    {
+        lock (_times)
+        {
+            string s = _times.Count == 0 ? "no new pieces" : $"{_times.Count} pieces, {_times.Average(t => t.All):F2} s each (of it {_times.Average(t => t.Lines):F2} s the lines), {_times.Average(t => t.Garbage):F0} MB garbage measuring the ground, at most {_times.Max(t => t.All):F2} s";
+            _times.Clear();
+            return s;
+        }
+    }
+
+    private static readonly List<(double All, double Lines, double Garbage)> _times = new();
+
+    private static void Make(MapWorld world, Piece p)
     {
         try
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            string text = File.ReadAllText(p.File);
-            string mark = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes($"{Format} {Roadbuilder.Version} {world.Data.Name} {text}")))[..12];
-            string kept = Path.Combine(ProjectSettings.GlobalizePath("user://roads"), $"{p.Name}_{mark}.bin");
-            bool had = Read(p, kept);
-            if (!had) { Build(world, p, RecipeFile.Parse(text)); Write(p, kept); }
-            lock (typeof(NewRoads)) _ready = [.. _ready, p];
-            GD.Print($"[NewRoads] {p.Name}: {(had ? "read" : "built")} in {watch.Elapsed.TotalSeconds:F1} s, {p.Hard.Values.Concat(p.Lawn.Values).Sum(m => m.I.Count) / 3} triangles in {p.Hard.Count} squares");
+            var recipe = Lines(p);
+            double lines = watch.Elapsed.TotalSeconds;
+            if (recipe != null) Build(world, p, recipe);
+            lock (_times) _times.Add((watch.Elapsed.TotalSeconds, lines, Interlocked.Exchange(ref Levelled.Garbage, 0) / 1e6));
         }
-        // then the old roads stay, as everywhere else
-        catch (Exception e) { GD.PushError($"[NewRoads] {p.Name}: {e}"); }
+        // then the old roads stay
+        catch (Exception e) { p.Empty = true; GD.PushError($"[NewRoads] piece {p.X}, {p.Z}: {e}"); }
+        Volatile.Write(ref _ready[(p.Z & Around - 1) * Around + (p.X & Around - 1)], p);
+    }
+
+    // ---- the street lines ------------------------------------------------------------------------------------------------
+
+    // neighbouring pieces mostly need the same square kilometre
+    private static readonly List<((int, int) Key, Lazy<Recipe?> Recipe)> _read = new();
+
+    private static Recipe? Region(int tx, int tz)
+    {
+        Lazy<Recipe?> it;
+        lock (_read)
+        {
+            int i = _read.FindIndex(r => r.Key == (tx, tz));
+            if (i >= 0) { it = _read[i].Recipe; _read.RemoveAt(i); }
+            else
+                it = new(() =>
+                {
+                    // whole roads, and enough round the square that nobody in it can tell the rest is missing
+                    const double more = 200;
+                    if (_store!.Read(tx * (double)RoadStore.Side - more, tz * (double)RoadStore.Side - more, (tx + 1) * (double)RoadStore.Side + more, (tz + 1) * (double)RoadStore.Side + more) is not { } lines) return null;
+                    var recipe = OsmImport.Read(lines, "poland", Roadworks.Osm.Projection.Baltic);
+                    // Baltic Drive has sunk roads at depths of its own; until our tunnels fit those, its own stay, and the street is cut
+                    // straight off where they begin
+                    var off = recipe.Roads.Where(r => r.Structure == Structure.Tunnel).ToHashSet();
+                    var ends = off.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
+                    recipe.Roads.RemoveAll(off.Contains);
+                    var roads = recipe.Roads.SelectMany(r => new[] { r.From, r.To }).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+                    foreach (var n in recipe.Nodes) if (ends.Contains(n.Id) && roads.GetValueOrDefault(n.Id) == 1) n.Kind = NodeKind.OpenEnd;
+                    return recipe;
+                });
+            _read.Add(((tx, tz), it));
+            if (_read.Count > 16) _read.RemoveAt(0);
+        }
+        return it.Value;
+    }
+
+    /// <summary>What one piece is built from: every road, track and area that comes near it, whole. Null: nothing.</summary>
+    private static Recipe? Lines(Piece p)
+    {
+        if (Region(RoadStore.Tile((p.X + 0.5) * Side), RoadStore.Tile((p.Z + 0.5) * Side)) is not { } all) return null;
+        double x0 = p.X * Side - all.Place!.East - Margin, z0 = p.Z * Side + all.Place.North - Margin, x1 = x0 + Side + 2 * Margin, z1 = z0 + Side + 2 * Margin;
+        bool Near(P2 a, P2 b) => Math.Min(a.X, b.X) <= x1 && Math.Max(a.X, b.X) >= x0 && Math.Min(a.Z, b.Z) <= z1 && Math.Max(a.Z, b.Z) >= z0;
+        bool Box(List<P2> l) => l.Min(a => a.X) <= x1 && l.Max(a => a.X) >= x0 && l.Min(a => a.Z) <= z1 && l.Max(a => a.Z) >= z0;
+        bool Line(IEnumerable<P2> l) { P2? last = null; foreach (var q in l) { if (last is { } a && Near(a, q)) return true; last = q; } return false; }
+        var at = all.Nodes.ToDictionary(n => n.Id, n => n);
+        var roads = all.Roads.Where(r => Line([at[r.From].At, .. r.Via, at[r.To].At])).ToList();
+        var tracks = all.Tracks.Where(t => Line(t.Points)).ToList();
+        var areas = all.Areas.Where(a => Box(a.Outline)).ToList();
+        if (roads.Count + tracks.Count + areas.Count == 0) return null;
+        var used = roads.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
+        var types = roads.Select(r => r.Type).ToHashSet();
+        return new Recipe
+        {
+            Name = $"{p.X}_{p.Z}", Place = all.Place, Types = all.Types.Where(t => types.Contains(t.Id)).ToList(), Nodes = all.Nodes.Where(n => used.Contains(n.Id)).ToList(),
+            Roads = roads, Tracks = tracks, Areas = areas, Crossings = all.Crossings.Where(c => Near(c.At, c.At)).ToList(),
+        };
     }
 
     /// <summary>The ground as Baltic Drive levels it for its own roads (they follow the same lines as ours), measured once at every
-    /// metre: Roadworks asks for it many million times.</summary>
-    private sealed class Levelled
+    /// metre where it is asked for: Roadworks asks very often, and neighbouring pieces ask about the same spots.</summary>
+    /// <param name="east">Where the recipe's [0, 0] lies; whole metres.</param>
+    /// <param name="south">The same.</param>
+    private sealed class Levelled(MapWorld world, double east, double south)
     {
         private const int Block = 32;
-        private readonly int _w, _h;
-        private readonly double _x0, _z0;
-        private readonly float[] _at, _deck;
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int X, int Z), Lazy<(float[] At, float[] Deck)>> _blocks = new();
+        private readonly int _east = (int)Math.Round(east), _south = (int)Math.Round(south);
 
-        public Levelled(MapWorld world, Place p, Recipe recipe)
+        public static long Garbage;
+
+        /// <summary>Forgets what was measured far from a spot.</summary>
+        public static void Forget(double x, double z, double beyond)
         {
-            var all = recipe.Nodes.Select(n => n.At).Concat(recipe.Roads.SelectMany(r => r.Via)).Concat(recipe.Areas.SelectMany(a => a.Outline)).ToList();
-            _x0 = Math.Floor(all.Min(a => a.X)) - 50; _z0 = Math.Floor(all.Min(a => a.Z)) - 50;
-            _w = ((int)(all.Max(a => a.X) - _x0) + 50) / Block + 1; _h = ((int)(all.Max(a => a.Z) - _z0) + 50) / Block + 1;      // in blocks
-            var at = _at = new float[_w * Block * _h * Block]; var deck = _deck = new float[at.Length];
-            var (w, x0, z0) = (_w, p.X + _x0, p.Z + _z0);
-            // half the machine: somebody may be walking about meanwhile
-            Parallel.For(0, _w * _h, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2) }, () => new MapContext(world), (b, _, ctx) =>
-            {
-                int bx = b % w * Block, bz = b / w * Block;
-                ctx.Reset(x0 + bx, z0 + bz, 0, 0, Block, Block, withPoints: false);
-                for (int j = 0; j < Block; j++)
-                    for (int i = 0; i < Block; i++)
+            if (_blocks.Count < 4000) return;
+            foreach (var k in _blocks.Keys) if (Math.Abs(k.X * Block - x) > beyond || Math.Abs(k.Z * Block - z) > beyond) _blocks.TryRemove(k, out _);
+        }
+        private static readonly System.Collections.Concurrent.ConcurrentBag<MapContext> _contexts = new();
+
+        private (float[] At, float[] Deck) Measure(int bx, int bz)
+        {
+            long made = GC.GetAllocatedBytesForCurrentThread();
+            var (at, deck) = (new float[Block * Block], new float[Block * Block]);
+            if (!_contexts.TryTake(out var ctx) || ctx.World != world) ctx = new MapContext(world);
+            ctx.Reset(bx * (double)Block, bz * (double)Block, 0, 0, Block, Block, withPoints: false);
+            var bridges = ctx.Segs.Where(r => r.Road.IsBridge && (!r.Road.IsRail || r.Road.IsTram)).ToList();
+            var over = ctx.Segs.Any(r => r.Road.Layer < 0) ? ctx.Segs.Where(r => r.Road.Layer >= 0 && !r.Road.IsBridge && (!r.Road.IsRail || r.Road.IsTram)).ToList() : [];
+            for (int j = 0; j < Block; j++)
+                for (int i = 0; i < Block; i++)
+                {
+                    int s = j * Block + i;
+                    float bare = at[s] = ctx.Bare(i, j);
+                    // over a tunnel that "ground" is the tunnel's floor: a street or track across it is as high as the map has it
+                    float beside = 4;
+                    foreach (var r in over)
                     {
-                        int s = (bz + j) * w * Block + bx + i;
-                        at[s] = ctx.Height(i, j, 0, out float _);
-                        // the deck of the nearest bridge, as high as the map has it: that is what its ramps lead up to
-                        (deck[s], float near) = (float.NaN, 8);
-                        foreach (var r in ctx.Segs)
-                        {
-                            if (!r.Road.IsBridge || r.Road.IsRail && !r.Road.IsTram) continue;
-                            float d = r.Distance(i, j, out float u) - (r.Road.IsTram ? 0 : r.Hw);
-                            if (d < near) { near = d; deck[s] = r.Ya + (r.Yb - r.Ya) * u; }
-                        }
+                        float d = r.Distance(i, j, out float u) - (r.Road.IsTram ? 1.5f : r.Hw), h = r.Ya + (r.Yb - r.Ya) * u;
+                        if (d < beside && h > bare + 0.3f) { beside = d; at[s] = h; }
                     }
-                return ctx;
-            }, _ => { });
+                    // the deck of the nearest bridge, as high as the map has it: that is what its ramps lead up to
+                    (deck[s], float near) = (float.NaN, 8);
+                    foreach (var r in bridges)
+                    {
+                        float d = r.Distance(i, j, out float u) - (r.Road.IsTram ? 0 : r.Hw);
+                        if (d < near) { near = d; deck[s] = r.Ya + (r.Yb - r.Ya) * u; }
+                    }
+                }
+            _contexts.Add(ctx);
+            Interlocked.Add(ref Garbage, GC.GetAllocatedBytesForCurrentThread() - made);
+            return (at, deck);
         }
 
-        public double At(double x, double z) => Between(_at, x, z);
+        public double At(double x, double z) => Between(false, x, z);
 
         /// <summary>How high a bridge's deck is there; nothing away from bridges.</summary>
-        public double? Deck(double x, double z) => Between(_deck, x, z) is var h && double.IsNaN(h) ? null : h;
+        public double? Deck(double x, double z) => Between(true, x, z) is var h && double.IsNaN(h) ? null : h;
 
-        private double Between(float[] grid, double x, double z)
+        private double Between(bool deck, double x, double z)
         {
-            int side = _w * Block;
-            double fx = Math.Clamp(x - _x0, 0, side - 1.001), fz = Math.Clamp(z - _z0, 0, _h * Block - 1.001);
-            int i = (int)fx, j = (int)fz, s = j * side + i;
-            double a = fx - i, b = fz - j;
-            return (grid[s] * (1 - a) + grid[s + 1] * a) * (1 - b) + (grid[s + side] * (1 - a) + grid[s + side + 1] * a) * b;
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(z);
+            float a = (float)(x - i), b = (float)(z - j);
+            i += _east; j += _south;
+            int u = i & 31, v = j & 31;
+            var g = Grid(i >> 5, j >> 5);
+            if (u < 31 && v < 31)
+            {
+                int s = v * Block + u;
+                return (g[s] * (1 - a) + g[s + 1] * a) * (1 - b) + (g[s + Block] * (1 - a) + g[s + Block + 1] * a) * b;
+            }
+            return (g[v * Block + u] * (1 - a) + One(i + 1, j) * a) * (1 - b) + (One(i, j + 1) * (1 - a) + One(i + 1, j + 1) * a) * b;
+
+            float One(int px, int pz) => Grid(px >> 5, pz >> 5)[(pz & 31) * Block + (px & 31)];
+            float[] Grid(int bx, int bz)
+            {
+                if (!_blocks.TryGetValue((bx, bz), out var block)) block = _blocks.GetOrAdd((bx, bz), k => new(() => Measure(k.X, k.Z)));
+                return deck ? block.Value.Deck : block.Value.At;
+            }
         }
     }
 
-    private static void Build(MapWorld world, Place p, Recipe recipe)
+    private static void Build(MapWorld world, Piece p, Recipe recipe)
     {
-        // Baltic Drive has sunk roads at depths of its own; until our tunnels fit those, its own stay, and the street is cut straight
-        // off where they begin
-        var off = recipe.Roads.Where(r => r.Structure == Structure.Tunnel).ToList();
-        var ends = off.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
-        recipe.Roads.RemoveAll(off.Contains);
-        foreach (var n in recipe.Nodes)
-            if (ends.Contains(n.Id) && recipe.Roads.Count(r => r.From == n.Id || r.To == n.Id) == 1) n.Kind = NodeKind.OpenEnd;
-        var used = recipe.Roads.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
-        recipe.Nodes.RemoveAll(n => !used.Contains(n.Id));
-
-        var ground = new Levelled(world, p, recipe);
+        double east = recipe.Place!.East, south = -recipe.Place.North;
+        var ground = new Levelled(world, east, south);
+        // a bridge that Baltic Drive's map doesn't have: its ground there is level, so the street stays on it (and every piece agrees)
+        var at = recipe.Nodes.ToDictionary(n => n.Id, n => n.At);
+        bool Known(IEnumerable<P2> line)
+        {
+            P2? last = null;
+            foreach (var q in line)
+            {
+                if (last is { } a) for (int i = 0, n = Math.Max(1, (int)(P2.Distance(a, q) / 4)); i <= n; i++) if (P2.Lerp(a, q, (double)i / n) is var s && ground.Deck(s.X, s.Z) != null) return true;
+                last = q;
+            }
+            return false;
+        }
+        foreach (var r in recipe.Roads) if (r.Structure == Structure.Bridge && !Known([at[r.From], .. r.Via, at[r.To]])) r.Structure = Structure.Ground;
+        foreach (var r in recipe.Tracks) if (r.Structure == Structure.Bridge && !Known(r.Points)) r.Structure = Structure.Ground;
         var result = Roadbuilder.Build(recipe, null, ground.At, ground.Deck);
-        Draw(p, result, ground);
+        // the piece's own square, as the recipe counts
+        float x0 = (float)(p.X * Side - east - Lap), z0 = (float)(p.Z * Side - south - Lap), x1 = (float)(x0 + Side + 2 * Lap), z1 = (float)(z0 + Side + 2 * Lap);
+        // the patterns on the surfaces go on from piece to piece (and start afresh every 4 km, for the sake of small numbers)
+        float ux = (float)(east - Math.Floor(p.X * Side / 4096) * 4096), uz = (float)(south - Math.Floor(p.Z * Side / 4096) * 4096);
+        Draw(p, result, ground, east, south);
         var way = new Ways(recipe);
+        var corners = new List<(System.Numerics.Vector3 At, System.Numerics.Vector3 N, System.Numerics.Vector2 Uv)>();
         foreach (var part in result.Meshes)
         {
             bool lawn = part.Material.EndsWith("_grass");
             var (color, flag, slabs) = Looks(part.Material);
             for (int t = 0; t < part.Indices.Count; t += 3)
             {
-                Span<int> at = [part.Indices[t], part.Indices[t + 1], part.Indices[t + 2]];
-                var mid = (part.Positions[at[0]] + part.Positions[at[1]] + part.Positions[at[2]]) / 3;
+                corners.Clear();
+                for (int k = 0; k < 3; k++) { int i = part.Indices[t + k]; corners.Add((part.Positions[i], part.Normals[i], part.Uv.Count > i ? part.Uv[i] : default)); }
+                Trim(corners, x0, z0, x1, z1);
+                if (corners.Count < 3) continue;
+                var mid = corners.Aggregate(System.Numerics.Vector3.Zero, (s, c) => s + c.At) / corners.Count;
                 // the pavement of a road below climbs the bank where a bridge begins: not up through the deck
-                if (part.Layer == "ground" && Covered(p, p.X + mid.X, p.Z + mid.Z) && ground.Deck(mid.X, mid.Z) is { } deck
-                    && Math.Max(part.Positions[at[0]].Y, Math.Max(part.Positions[at[1]].Y, part.Positions[at[2]].Y)) > deck - 0.4) continue;
-                var key = ((long)Math.Floor((p.X + mid.X) / Square), (long)Math.Floor((p.Z + mid.Z) / Square));
+                if (part.Layer == "ground" && Covered(p, east + mid.X, south + mid.Z) && ground.Deck(mid.X, mid.Z) is { } deck && corners.Max(c => c.At.Y) > deck - 0.4) continue;
+                long cx = Math.Clamp((long)Math.Floor((east + mid.X) / Square), p.X * 2L, p.X * 2L + 1), cz = Math.Clamp((long)Math.Floor((south + mid.Z) / Square), p.Z * 2L, p.Z * 2L + 1);
                 var into = lawn ? p.Lawn : p.Hard;
-                if (!into.TryGetValue(key, out var m)) into[key] = m = new MeshData();
-                float ox = (float)(p.X - key.Item1 * (double)Square), oz = (float)(p.Z - key.Item2 * (double)Square);
+                if (!into.TryGetValue((cx, cz), out var m)) into[(cx, cz)] = m = new MeshData();
+                float ox = (float)(east - cx * (double)Square), oz = (float)(south - cz * (double)Square);
                 // pavement slabs lie along the street they belong to, those of a square along the map
                 var along = slabs && !part.Material.StartsWith("square") ? way.Along(mid.X, mid.Z) : new Vector2(0, 1);
                 int first = m.V.Count;
-                foreach (int i in at)
+                foreach (var (v, n, own) in corners)
                 {
-                    var (v, n) = (part.Positions[i], part.Normals[i]);
-                    var uv = part.Material == "track_gravel" ? new Vector2(part.Uv[i].X, part.Uv[i].Y) : slabs ? new Vector2(v.X * along.Y - v.Z * along.X, v.X * along.X + v.Z * along.Y) : new Vector2(v.X * 0.4f, v.Z * 1.2f);
+                    float px = v.X + ux, pz = v.Z + uz;
+                    var uv = part.Material == "track_gravel" ? new Vector2(own.X, own.Y) : slabs ? new Vector2(px * along.Y - pz * along.X, px * along.X + pz * along.Y) : new Vector2(px * 0.4f, pz * 1.2f);
                     if (lawn) m.Add(new(v.X + ox, v.Y + Bias, v.Z + oz), new(n.X, n.Y, n.Z), Vector2.Zero, Vector2.Zero, Turf);
                     else m.Add(new(v.X + ox, v.Y + Bias, v.Z + oz), new(n.X, n.Y, n.Z), uv, new Vector2(flag, 0), color);
                 }
-                var up = part.Normals[at[0]];
-                m.Tri(first, first + 1, first + 2, new(up.X, up.Y, up.Z));
+                var up = corners[0].N;
+                for (int k = 1; k + 1 < corners.Count; k++) m.Tri(first, first + k, first + k + 1, new(up.X, up.Y, up.Z));
+            }
+        }
+        p.Empty = false;
+    }
+
+    /// <summary>Cuts off what lies outside the rectangle (Sutherland and Hodgman).</summary>
+    private static void Trim(List<(System.Numerics.Vector3 At, System.Numerics.Vector3 N, System.Numerics.Vector2 Uv)> c, float x0, float z0, float x1, float z1)
+    {
+        for (int side = 0; side < 4 && c.Count > 0; side++)
+        {
+            float In(System.Numerics.Vector3 v) => side switch { 0 => v.X - x0, 1 => x1 - v.X, 2 => v.Z - z0, _ => z1 - v.Z };
+            bool all = true;
+            foreach (var q in c) if (In(q.At) < 0) { all = false; break; }
+            if (all) continue;
+            var from = c.ToArray(); c.Clear();
+            for (int i = 0; i < from.Length; i++)
+            {
+                var (a, b) = (from[i], from[(i + 1) % from.Length]);
+                float da = In(a.At), db = In(b.At);
+                if (da >= 0) c.Add(a);
+                if (da >= 0 == db >= 0) continue;
+                float u = da / (da - db);
+                c.Add((System.Numerics.Vector3.Lerp(a.At, b.At, u), System.Numerics.Vector3.Lerp(a.N, b.N, u), System.Numerics.Vector2.Lerp(a.Uv, b.Uv, u)));
             }
         }
     }
 
     /// <summary>Well under one of the piece's bridges, not just at its edge.</summary>
-    private static bool Covered(Place p, double x, double z)
+    private static bool Covered(Piece p, double x, double z)
     {
         for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
@@ -407,20 +575,16 @@ public static class NewRoads
     }
 
     /// <summary>The plan as a picture that can be asked quickly: the ground, the posts and the trees ask many thousand times.</summary>
-    private static void Draw(Place p, RoadworksResult result, Levelled ground)
+    private static void Draw(Piece p, RoadworksResult result, Levelled ground, double east, double south)
     {
-        var plan = result.Plan;
-        double x0 = plan.Vertices.Min(v => v.X) / Mm.PerMetre - 8, z0 = plan.Vertices.Min(v => v.Z) / Mm.PerMetre - 8;
-        double x1 = plan.Vertices.Max(v => v.X) / Mm.PerMetre + 8, z1 = plan.Vertices.Max(v => v.Z) / Mm.PerMetre + 8;
-        (p.MinX, p.MinZ, p.MaxX, p.MaxZ) = (p.X + x0, p.Z + z0, p.X + x1, p.Z + z1);
-        p.W = (int)Math.Ceiling((x1 - x0) / Raster); p.H = (int)Math.Ceiling((z1 - z0) / Raster);
-        p.Kind = new byte[p.W * p.H]; p.Lift = new byte[p.W * p.H]; p.Away = new byte[p.W * p.H];
-        p.Deck = new byte[p.W * p.H];
+        const int W = Piece.W;
+        double x0 = p.X * Side - Rim - east, z0 = p.Z * Side - Rim - south;
+        p.Kind = new byte[W * W]; p.Rise = new short[W * W]; p.Away = new byte[W * W]; p.Deck = new byte[W * W];
         foreach (var layer in result.Layers)
         {
             bool bridge = layer.Name.StartsWith("bridge");
             if (!bridge && layer.Name != "ground") continue;
-            plan = layer.Plan;
+            var plan = layer.Plan;
             for (int t = 0; t < plan.Triangles.Count; t++)
             {
                 var own = plan.Owner[t];
@@ -431,11 +595,10 @@ public static class NewRoads
                 var (a, b, c) = (plan.Vertices[ia].ToP2(), plan.Vertices[ib].ToP2(), plan.Vertices[ic].ToP2());
                 double area = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
                 if (Math.Abs(area) < 1e-9) continue;
-                byte lift = own.Raised ? (byte)Math.Clamp((plan.Lift[ia] + plan.Lift[ib] + plan.Lift[ic]) / 3 * 100, 0, 255) : (byte)0;
                 int I(double x) => (int)Math.Floor((x - x0) / Raster - 0.5);
                 int J(double z) => (int)Math.Floor((z - z0) / Raster - 0.5);
-                int i0 = Math.Max(0, I(Math.Min(a.X, Math.Min(b.X, c.X)))), i1 = Math.Min(p.W - 1, I(Math.Max(a.X, Math.Max(b.X, c.X))) + 1);
-                int j0 = Math.Max(0, J(Math.Min(a.Z, Math.Min(b.Z, c.Z)))), j1 = Math.Min(p.H - 1, J(Math.Max(a.Z, Math.Max(b.Z, c.Z))) + 1);
+                int i0 = Math.Max(0, I(Math.Min(a.X, Math.Min(b.X, c.X)))), i1 = Math.Min(W - 1, I(Math.Max(a.X, Math.Max(b.X, c.X))) + 1);
+                int j0 = Math.Max(0, J(Math.Min(a.Z, Math.Min(b.Z, c.Z)))), j1 = Math.Min(W - 1, J(Math.Max(a.Z, Math.Max(b.Z, c.Z))) + 1);
                 for (int j = j0; j <= j1; j++)
                     for (int i = i0; i <= i1; i++)
                     {
@@ -443,8 +606,32 @@ public static class NewRoads
                         if (((b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X)) / area < 0 || ((c.X - b.X) * (z - b.Z) - (c.Z - b.Z) * (x - b.X)) / area < 0
                             || ((a.X - c.X) * (z - c.Z) - (a.Z - c.Z) * (x - c.X)) / area < 0) continue;
                         // where a bridge begins it still lies on the ground, which has to make room as under a street
-                        if (bridge) p.Deck[j * p.W + i] = (byte)(kind == Is.Driven ? 2 : 1);
-                        if (!bridge || ground.Deck(x, z) is { } deck && Math.Abs(deck - ground.At(x, z)) < 1) { p.Kind[j * p.W + i] = (byte)kind; p.Lift[j * p.W + i] = lift; }
+                        if (bridge) p.Deck[j * W + i] = (byte)(kind == Is.Driven ? 2 : 1);
+                        if (!bridge || ground.Deck(x, z) is { } deck && Math.Abs(deck - ground.At(x, z)) < 1) p.Kind[j * W + i] = (byte)kind;
+                    }
+            }
+        }
+        // how high it really lies, from the finished surfaces
+        foreach (var part in result.Meshes)
+        {
+            bool bridge = part.Layer.StartsWith("bridge");
+            if (part.Laid || !bridge && part.Layer != "ground") continue;
+            for (int t = 0; t < part.Indices.Count; t += 3)
+            {
+                var (a, b, c) = (part.Positions[part.Indices[t]], part.Positions[part.Indices[t + 1]], part.Positions[part.Indices[t + 2]]);
+                if (part.Normals[part.Indices[t]].Y < 0.3f) continue;
+                double area = (b.X - a.X) * (double)(c.Z - a.Z) - (b.Z - a.Z) * (double)(c.X - a.X);
+                if (Math.Abs(area) < 1e-9) continue;
+                int i0 = Math.Max(0, (int)Math.Floor((Math.Min(a.X, Math.Min(b.X, c.X)) - x0) / Raster - 0.5)), i1 = Math.Min(W - 1, (int)Math.Floor((Math.Max(a.X, Math.Max(b.X, c.X)) - x0) / Raster + 0.5));
+                int j0 = Math.Max(0, (int)Math.Floor((Math.Min(a.Z, Math.Min(b.Z, c.Z)) - z0) / Raster - 0.5)), j1 = Math.Min(W - 1, (int)Math.Floor((Math.Max(a.Z, Math.Max(b.Z, c.Z)) - z0) / Raster + 0.5));
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        double x = x0 + (i + 0.5) * Raster, z = z0 + (j + 0.5) * Raster;
+                        double w = ((b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X)) / area, u = ((c.X - b.X) * (z - b.Z) - (c.Z - b.Z) * (x - b.X)) / area, v = 1 - w - u;
+                        if (w < 0 || u < 0 || v < 0 || p.Kind[j * W + i] == 0) continue;
+                        double rise = u * a.Y + v * b.Y + w * c.Y - ground.At(x, z);
+                        if (!bridge || Math.Abs(rise) < 1.5) p.Rise[j * W + i] = (short)Math.Clamp(rise * 100, -3000, 3000);
                     }
             }
         }
@@ -453,79 +640,13 @@ public static class NewRoads
         for (int s = 0; s < p.Away.Length; s++) p.Away[s] = p.Kind[s] == 0 ? (byte)most : (byte)0;
         void Relax(int s, int i, int j, int di, int dj, int step)
         {
-            if (i + di < 0 || i + di >= p.W || j + dj < 0 || j + dj >= p.H) return;
-            int d = p.Away[s + dj * p.W + di] + step;
-            if (d < p.Away[s]) p.Away[s] = (byte)d;
+            if (i + di < 0 || i + di >= W || j + dj < 0 || j + dj >= W) return;
+            int d = p.Away[s + dj * W + di] + step;
+            if (d < p.Away[s]) { p.Away[s] = (byte)d; p.Rise[s] = p.Rise[s + dj * W + di]; }
         }
-        for (int j = 0; j < p.H; j++)
-            for (int i = 0; i < p.W; i++) { int s = j * p.W + i; Relax(s, i, j, -1, 0, 4); Relax(s, i, j, 0, -1, 4); Relax(s, i, j, -1, -1, 6); Relax(s, i, j, 1, -1, 6); }
-        for (int j = p.H - 1; j >= 0; j--)
-            for (int i = p.W - 1; i >= 0; i--) { int s = j * p.W + i; Relax(s, i, j, 1, 0, 4); Relax(s, i, j, 0, 1, 4); Relax(s, i, j, 1, 1, 6); Relax(s, i, j, -1, 1, 6); }
-    }
-
-    // ---- kept for next time ----------------------------------------------------------------------------------------------
-
-    private static void Write(Place p, string file)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            string part = $"{file}.{OS.GetProcessId()}";
-            using (var w = new BinaryWriter(new System.IO.Compression.BrotliStream(File.Create(part), System.IO.Compression.CompressionLevel.Fastest)))
-            {
-                w.Write(p.MinX); w.Write(p.MinZ); w.Write(p.MaxX); w.Write(p.MaxZ); w.Write(p.W); w.Write(p.H);
-                w.Write(p.Kind); w.Write(p.Lift); w.Write(p.Away); w.Write(p.Deck);
-                foreach (var all in new[] { p.Hard, p.Lawn })
-                {
-                    w.Write(all.Count);
-                    foreach (var ((kx, kz), m) in all)
-                    {
-                        w.Write(kx); w.Write(kz); w.Write(m.V.Count);
-                        for (int i = 0; i < m.V.Count; i++)
-                        {
-                            w.Write(m.V[i].X); w.Write(m.V[i].Y); w.Write(m.V[i].Z); w.Write(m.UV[i].X); w.Write(m.UV[i].Y);
-                            for (int k = 0; k < 3; k++) w.Write((short)(m.N[i][k] * 32000));
-                            w.Write((byte)(m.UV2[i].X / 100000)); w.Write((byte)(m.C[i].R * 100));
-                            w.Write((byte)(m.I[i] - i / 3 * 3));      // every triangle has its own three points
-                        }
-                    }
-                }
-            }
-            File.Move(part, file, true);
-            foreach (string old in Directory.GetFiles(Path.GetDirectoryName(file)!, p.Name + "_*.bin")) if (Path.GetFileName(old) != Path.GetFileName(file)) File.Delete(old);
-        }
-        catch (IOException e) { GD.Print($"[NewRoads] couldn't keep {file}: {e.Message}"); }      // it is built again next time
-    }
-
-    private static bool Read(Place p, string file)
-    {
-        if (!File.Exists(file)) return false;
-        try
-        {
-            using var r = new BinaryReader(new System.IO.Compression.BrotliStream(File.OpenRead(file), System.IO.Compression.CompressionMode.Decompress));
-            p.MinX = r.ReadDouble(); p.MinZ = r.ReadDouble(); p.MaxX = r.ReadDouble(); p.MaxZ = r.ReadDouble(); p.W = r.ReadInt32(); p.H = r.ReadInt32();
-            p.Kind = r.ReadBytes(p.W * p.H); p.Lift = r.ReadBytes(p.W * p.H); p.Away = r.ReadBytes(p.W * p.H); p.Deck = r.ReadBytes(p.W * p.H);
-            foreach (var all in new[] { p.Hard, p.Lawn })
-                for (int squares = r.ReadInt32(); squares > 0; squares--)
-                {
-                    var key = (r.ReadInt64(), r.ReadInt64());
-                    var m = all[key] = new MeshData();
-                    for (int n = r.ReadInt32(); n > 0; n--)
-                    {
-                        float F() => r.ReadSingle();
-                        float S() => r.ReadInt16() / 32000f;
-                        var (v, uv, nrm) = (new Vector3(F(), F(), F()), new Vector2(F(), F()), new Vector3(S(), S(), S()));
-                        float flag = r.ReadByte() * 100000f, kind = r.ReadByte() / 100f;
-                        m.Add(v, nrm, uv, new(flag, 0), all == p.Lawn ? Turf : Code(kind));
-                        m.I.Add(m.I.Count / 3 * 3 + r.ReadByte());
-                    }
-                }
-            return true;
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException)
-        {
-            p.Hard.Clear(); p.Lawn.Clear();
-            return false;
-        }
+        for (int j = 0; j < W; j++)
+            for (int i = 0; i < W; i++) { int s = j * W + i; Relax(s, i, j, -1, 0, 4); Relax(s, i, j, 0, -1, 4); Relax(s, i, j, -1, -1, 6); Relax(s, i, j, 1, -1, 6); }
+        for (int j = W - 1; j >= 0; j--)
+            for (int i = W - 1; i >= 0; i--) { int s = j * W + i; Relax(s, i, j, 1, 0, 4); Relax(s, i, j, 0, 1, 4); Relax(s, i, j, 1, 1, 6); Relax(s, i, j, -1, 1, 6); }
     }
 }
