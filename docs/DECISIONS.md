@@ -159,8 +159,25 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D63, 19 Dec 2026. Test windows don't take the keyboard**: Tom's typing once opened a menu inside a measurement.
 - **D64, 19 Dec 2026. The checks make room for Tom**: two games at a time instead of four, and none starts while somebody plays. Four of
   them had 9.3 of the graphics card's 10 GB, and his own game showed a grey screen; alone, with his save, it started fine.
+- **D65, 20 Dec 2026. Roadworks' roads in the game, as a test** (Tom: "can we try, as a test, to use Roadworks in Mist?"), in two places
+  of 1.6 by 1.6 km: round the start (Czerniaków) and the centre of Warsaw. Everywhere else the old roads stay. The Tab menu switches
+  between new and old, so that they can be compared on the spot; `--old` does it for tests.
+  - **Roads from whole lines.** `game/Data/roads/*.recipe.json` are made from OpenStreetMap itself, not from Baltic Drive's map file,
+    which has them cut at every junction. They lie on the same lines, so the levelled ground fits.
+  - **Baltic Drive isn't touched.** Four of its files are compiled from copies that `tools/borrow.py` makes with a few lines changed
+    (CODE there): old road pieces and junctions stay away where a new surface lies, the ground sinks under it, posts step off the
+    carriageway, scattered trees keep clear. If a line it changes is gone, it stops and says so.
+  - **The look is the old road shader's**, with a flag for our surfaces: slabs along the street, finer and rarer cracks, red cycle
+    lanes. Grass in medians is drawn by the ground's own shader.
+  - **Built once, then kept** in `user://roads`: 14 and 18 s the first time, about 1 s after. Most of a minute went into asking for the
+    ground's height 11 million times; it is now measured once at every metre.
+- **D66, 20 Dec 2026. Bridges and tunnels stay Baltic Drive's for now**, at its heights; the new street is cut straight off where they
+  begin. Lanes that Roadworks leaves out (private drives) stay old ones too.
 
 ## Open
+
+- **Roadworks, not there yet:** tram tracks have no bed of their own (on Rondo Dmowskiego they cross the round lawn); all of Poland needs
+  the roads made in pieces during the map build; car parks still have the map's coarse grey patches round them.
 
 - **The title:** "Rotland" was Tom's idea, but a zombie survival game of that name is announced on Steam for 2027. Taken.
 

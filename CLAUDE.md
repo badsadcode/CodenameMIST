@@ -20,6 +20,10 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Rooms.cs` and `Air/room.gdshader`: buildings you can walk into. Tecton makes the insides; the game uses the fixed version named
   in `tools/borrow.py` (fetched into `lib/Tecton`, not in git). Never edit it here, never point at Tecton's working folder; mistakes go in `TECTON_FIXES` there and
   in `docs/FOR_TECTON.md`.
+- `NewRoads.cs`: Roadworks' roads, as a test, where `game/Data/roads` has a recipe (our road library, `E:/Claude/Projects/Roadworks`, at the
+  version fixed in `tools/borrow.py`; never edit `lib/Roadworks`). Four of Baltic Drive's files are compiled from changed copies in
+  `lib/Baltic` (CODE in `tools/borrow.py`): run it after Baltic Drive changes. Check: `-- --roads=<folder>` (`--old`: the old roads).
+  A new place: `tools/cut_map.py` and `roadworks osm ... --baltic` in Roadworks, 1.6 km square, the recipe into `game/Data/roads`.
 - `Furniture.cs`: which models stand for which of Tecton's furniture. After changing it: `-- --pieces=<folder> --bright` (does it fit,
   and a picture of each kind).
 - `Stash.cs` owns the backpack and everything in furniture; `PackScreen.cs` only asks it. What is found where: `game/Data/loot.json`

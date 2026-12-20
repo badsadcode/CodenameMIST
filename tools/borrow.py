@@ -47,6 +47,71 @@ def fetch_tecton():
 
 fetch_tecton()
 
+# Roadworks makes the roads of the places in game/Data/roads: one fixed version of it, like Tecton.
+ROADWORKS, ROADWORKS_VERSION = Path(os.environ.get("ROADWORKS", ROOT.parent / "Roadworks")), "c85a1e9"
+
+def fetch_roadworks():
+    target, stamp = ROOT / "lib/Roadworks", ROOT / "lib/Roadworks/version.txt"
+    if stamp.exists() and stamp.read_text() == ROADWORKS_VERSION:
+        return
+    packed = subprocess.run(["git", "-C", str(ROADWORKS), "archive", ROADWORKS_VERSION, "src/Roadworks.Core", "LICENSE"], check=True, capture_output=True).stdout
+    if target.exists():
+        shutil.rmtree(target)
+    with tarfile.open(fileobj=io.BytesIO(packed)) as t:
+        t.extractall(target, filter="data")
+    stamp.write_text(ROADWORKS_VERSION)
+    print(f"Roadworks {ROADWORKS_VERSION} fetched")
+
+fetch_roadworks()
+
+# Four of Baltic Drive's source files are compiled from copies, in lib/Baltic, so that Roadworks' roads (game/Game/NewRoads.cs) can
+# take the place of its own where we have them: the old surfaces stay away, the ground, the posts and the trees make room.
+# If one of these texts is gone, Baltic Drive has changed there: look at what it does now, then mend the change here.
+NEW = "Mist.NewRoads"
+CODE = {
+    "Map/MapMesher.cs": [
+        ("if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n",
+         "if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n            else if (" + NEW + ".Replace(ctx.Ox + mx, ctx.Oz + mz, s.Road)) { }\n"),
+        ("if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size) continue;\n",
+         "if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size || !j.Elevated && " + NEW + ".Here(ctx.Ox + cx, ctx.Oz + cz)) continue;\n"),
+        ("        AddGapFills(ctx, size, lod, geo);\n", "        " + NEW + ".AddTo(ctx.Ox, ctx.Oz, geo);\n        AddGapFills(ctx, size, lod, geo);\n"),
+        ("if (mx < 0 || mx >= size || mz < 0 || mz >= size) continue;\n                if (ja.OffX",
+         "if (mx < 0 || mx >= size || mz < 0 || mz >= size || " + NEW + ".Here(ctx.Ox + mx, ctx.Oz + mz)) continue;\n                if (ja.OffX"),
+        ("        var n = new Vector2(-d.Y, d.X);\n        Span<Vector2> q",
+         "        if (" + NEW + ".Here(ctx.Ox + c.X, ctx.Oz + c.Y)) return;\n        var n = new Vector2(-d.Y, d.X);\n        Span<Vector2> q"),
+        ("                        bool near = false;\n                        foreach (var q in poles)",
+         "                        if (!" + NEW + ".StepOff(ctx.Ox, ctx.Oz, ref pole.X, ref pole.Y)) continue;\n                        bool near = false;\n                        foreach (var q in poles)"),
+        ("        const float Clear = 0.7f;\n", "        if (" + NEW + ".Here(ctx.Ox + x, ctx.Oz + z)) return " + NEW + ".StepOff(ctx.Ox, ctx.Oz, ref x, ref z);\n        const float Clear = 0.7f;\n"),
+    ],
+    "Map/MapWorld.cs": [
+        ("            bool loose = road != null && (road.Unpaved || road.IsRail);\n",
+         "            bool ours = (road == null || !road.IsRail) && " + NEW + ".Here(Ox + lx, Oz + lz) && !" + NEW + ".Kept(this, lx, lz);\n            bool loose = road != null && (road.Unpaved || road.IsRail);\n"),
+        ("            dirt = MathF.Max(dirt, loose", "            if (!ours) dirt = MathF.Max(dirt, loose"),
+        ("            if (depress > 0f) h -=", "            if (depress > 0f && !ours) h -="),
+        ("        // a stream's channel (D148), after the roads", "        " + NEW + ".Ground(Ox + lx, Oz + lz, depress, ref h, ref dirt);\n        // a stream's channel (D148), after the roads"),
+    ],
+    "World/MapContentStreamer.cs": [
+        ("        if (!geo.Buildings.Empty) node", "        if (" + NEW + ".Lawns(key) is { } lawns) node.AddChild(new MeshInstance3D { Mesh = lawns, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });\n        if (!geo.Buildings.Empty) node"),
+    ],
+    "Trees/TreePlacement.cs": [
+        ("        if (World.Clearings.At(wx, wz)) return;", "        if (!" + NEW + ".Grows(wx, wz, strict)) return;\n        if (World.Clearings.At(wx, wz)) return;"),
+    ],
+}
+
+def change_code():
+    (ROOT / "lib/Baltic").mkdir(parents=True, exist_ok=True)
+    for file, changes in CODE.items():
+        text = (SOURCE / "Game" / file).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        for old, new in changes:
+            if text.count(old) != 1:
+                raise SystemExit(f"Baltic Drive's {file} has changed where we change it ({text.count(old)} times): {old.strip()[:80]}")
+            text = text.replace(old, new)
+        target = ROOT / "lib/Baltic" / Path(file).name
+        if not target.exists() or target.read_text(encoding="utf-8") != text:
+            target.write_text(text, encoding="utf-8", newline="\n")
+
+change_code()
+
 FOLDERS = ["Shaders", "Assets/Trees", "Assets/Ground", "Assets/People", "Assets/Vegetation", "Assets/UI"]
 FILES = ["GameData/regions.json", "GameData/recipes.json", "GameData/lang/en.json", "GameData/lang/pl.json"]
 
@@ -103,7 +168,7 @@ HOUSE_EDGE = """
 """
 DISTANCE = "float dist = length(VERTEX);"
 PATCHES = {"Shaders/Trees/Canopy.gdshader": "leaves", "Shaders/Trees/TreeBark.gdshader": "leaves", "Shaders/Grass.gdshader": "grass",
-           "Shaders/building.gdshader": "house", "Shaders/barrier.gdshader": "distance", "Shaders/map_road.gdshader": "distance",
+           "Shaders/building.gdshader": "house", "Shaders/barrier.gdshader": "distance", "Shaders/map_road.gdshader": "road",
            "Shaders/terrain.gdshader": "distance", "Shaders/Water/Water.gdshader": "water"}
 
 # The water was written for an eye close by. Ours stands 110 m back and sees everything in parallel: depth is measured along the
@@ -133,7 +198,23 @@ WATER = [
     ("global uniform vec2 world_offset;", "global uniform vec2 world_offset;\nglobal uniform vec4 cut_focus;"),
 ]
 
+# Roadworks' surfaces share the old roads' shader. UV2.x says so: from 100000 a surface (no gravel beyond the "half width"),
+# from 200000 white paint, from 300000 a red cycle lane.
+ROAD = [
+    # the old cracks follow the road's length; on a whole surface they were worms, so ours are thin and only here and there
+    ("\tasphalt *= 1.0 - 0.55 * crack * step(0.55, vnoise(vec2(v * 0.02, 3.0)));",
+     "\tif (UV2.x > 50000.0) asphalt *= 1.0 - 0.45 * smoothstep(0.014, 0.0, abs(vnoise(UV * vec2(1.9, 0.65)) - 0.5)) * smoothstep(0.55, 0.75, vnoise(UV * vec2(0.22, 0.07) + 5.0)) * fade;\n\telse asphalt *= 1.0 - 0.55 * crack * step(0.55, vnoise(vec2(v * 0.02, 3.0)));"),
+    ("\tvec3 col = mix(asphalt, vec3(0.42, 0.40, 0.34), paint);",
+     "\tif (UV2.x > 50000.0) paint = UV2.x > 150000.0 && UV2.x < 250000.0 ? mix(0.35, 0.95, wear) : 0.0;\n\tif (UV2.x > 250000.0) asphalt *= vec3(2.6, 1.15, 0.95);\n\tvec3 col = mix(asphalt, vec3(0.42, 0.40, 0.34), paint);"),
+    ("\tcol = mix(col, gravel, shoulder);", "\tif (UV2.x > 50000.0) shoulder = 0.0;\n\tcol = mix(col, gravel, shoulder);"),
+]
+
 def patch(text, kind):
+    if kind == "road":
+        for old, new in ROAD:
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        kind = "distance"
     if kind == "water":
         for old, new in WATER:
             assert text.count(old) == 1, old

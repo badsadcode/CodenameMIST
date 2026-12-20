@@ -20,11 +20,12 @@ printf '%s\n' \
   "orthodox --open=$OUT --kinds=orthodox_church --at=53.1330,23.1600" \
   "mosque --open=$OUT --kinds=mosque --at=53.1784,23.8137" \
   "flats0 --rooms=$OUT/f0 --which=0" "flats1 --rooms=$OUT/f1 --which=1" "flats2 --rooms=$OUT/f2 --which=2" "flats3 --rooms=$OUT/f3 --which=3" \
-  "map --atlas=$OUT/map" "search --search=$OUT/search" "needs --needs=$OUT/needs" "water --water=$OUT/water" "infected --infected=$OUT/infected" "rules --rules=$OUT/rules" "wounds --wounds=$OUT/wounds" "state --state=$OUT/state" "skills --skills=$OUT/skills" "people --people=$OUT/people" "pieces --pieces=$OUT/pieces" \
+  "map --atlas=$OUT/map" "search --search=$OUT/search" "needs --needs=$OUT/needs" "water --water=$OUT/water" "infected --infected=$OUT/infected" "rules --rules=$OUT/rules" "wounds --wounds=$OUT/wounds" "state --state=$OUT/state" "skills --skills=$OUT/skills" "people --people=$OUT/people" "pieces --pieces=$OUT/pieces" "roads --roads=$OUT/roads" \
  | xargs -P"${AT_ONCE:-2}" -L1 bash -c 'while somebody_plays; do sleep 5; done; timeout 500 "$GODOT" --path game --position -4000,-4000 -- "$@" > "$OUT/$0.txt" 2>&1 || echo "$0: exit $?"'
 echo "== buildings"; grep -hE '^\[Open\].*(==|PROBLEM|no answer|built up)' "$OUT"/*.txt | cut -c1-400
 echo "== flats"; for f in 0 1 2 3; do grep -hE 'in by the door|climbed|out again|failed|no flight' "$OUT/flats$f.txt" | cut -c9-120 | tr '\n' '|'; echo; done
 echo "== kerbs, walls, fences, map"; grep -hE '^\[(Kerb|Wall)\]|^\[Fence\].*got over|^\[Map\].*travelled' "$OUT"/{kerbs1,kerbs2,fences,map}.txt | sort | uniq -c | cut -c1-220
+echo "== the new roads"; grep -hE '^\[NewRoads\]|^\[Roads\].*spots' "$OUT/roads.txt" | cut -c1-220
 echo "== searching, hunger, furniture"; grep -hE '^\[(Search|Needs|Water|Infected|Rules|Wounds|State|Skills|People)\] (WRONG|all fine|[0-9])' "$OUT"/{search,needs,water,infected,rules,wounds,state,skills,people}.txt; grep -hE '^\[Pieces\].*sticks out at most ([3-9]|[0-9]{2,}) cm' "$OUT/pieces.txt" | cut -c1-160
 # a setting that nothing reads would be a promise the game doesn't keep
 for r in $(grep -oE "public static readonly Rule [A-Za-z]+" game/Game/Rules.cs | awk '{print $NF}'); do grep -rqE "Rules\.$r\b" game/Game --include=*.cs --exclude=Rules.cs --exclude=*Test.cs || echo "setting $r does nothing"; done

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Roadworks, our road library: one fixed version of it, fetched into lib/Roadworks by tools/borrow.py. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>Roadworks.Core</AssemblyName>
+    <RootNamespace>Roadworks</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- also in the game's debug builds: a neighbourhood takes many times longer without -->
+    <Optimize>true</Optimize>
+    <Source>../Roadworks/src/Roadworks.Core</Source>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Source)/**/*.cs" Exclude="$(Source)/obj/**;$(Source)/bin/**" LinkBase="Roadworks" />
+    <PackageReference Include="NetTopologySuite" Version="2.6.0" />
+  </ItemGroup>
+</Project>

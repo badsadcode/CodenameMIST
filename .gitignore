@@ -6,6 +6,8 @@ game/Assets/
 game/Shaders/
 game/GameData/
 lib/Tecton/
+lib/Baltic/
+lib/Roadworks/
 
 # What Tom drops in for us; what is used is copied into game/ with its credit
 Inbox/

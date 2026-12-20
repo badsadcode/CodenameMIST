@@ -38,6 +38,8 @@ public sealed class Look
     public int Walls;
     /// <summary>Eyes in the dark (Tom isn't sure about them): 0 off, 1 on.</summary>
     public int Eyes;
+    /// <summary>The test of Roadworks: 0 its roads, where we have them; 1 the old ones everywhere.</summary>
+    public int Roads;
 
     public Mood Mood => Mood.All[Mathf.PosMod(Air, Mood.All.Length)];
 
@@ -47,7 +49,7 @@ public sealed class Look
         var f = new ConfigFile();
         if (f.Load(FilePath) != Error.Ok) return l;
         float G(string k, float or) => f.GetValue("look", k, or).AsSingle();
-        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines);
+        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines); l.Roads = (int)G("roads", l.Roads);
         l.Pixels = G("pixels", l.Pixels); l.Darkness = G("darkness", l.Darkness); l.Haze = G("mist", l.Haze); l.Torch = G("torch", l.Torch);
         l.Outline = G("outline", l.Outline); l.Colours = G("colours", l.Colours); l.Saturation = G("saturation", l.Saturation);
         l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt);
@@ -61,7 +63,7 @@ public sealed class Look
     {
         if (!Keep) return;
         var f = new ConfigFile();
-        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
+        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("roads", Roads), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
                      ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt) })
             f.SetValue("look", k, v);
         f.Save(FilePath);
@@ -70,8 +72,8 @@ public sealed class Look
     public void Reset()
     {
         var d = new Look();
-        (Air, Turning, Mist, Eyes, Style, Walls, Lines, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
-            = (d.Air, d.Turning, d.Mist, d.Eyes, d.Style, d.Walls, d.Lines, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
+        (Air, Turning, Mist, Eyes, Roads, Style, Walls, Lines, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
+            = (d.Air, d.Turning, d.Mist, d.Eyes, d.Roads, d.Style, d.Walls, d.Lines, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
         Save();
     }
 }
@@ -113,6 +115,7 @@ public sealed partial class LookMenu : PanelContainer
         Choice("Walls indoors", new[] { "Open round you", "Low" }, _look.Walls, i => _look.Walls = i);
         Choice("Mist", new[] { "Now and then", "Never", "Now" }, _look.Mist, i => _look.Mist = i);
         Choice("Eyes in the dark", new[] { "Off", "On" }, _look.Eyes, i => _look.Eyes = i);
+        Choice("Roads (a test; loads again)", new[] { "New", "Old" }, _look.Roads, i => _look.Roads = i);
         Slide("Darkness", 0, 1, 0.01f, _look.Darkness, v => _look.Darkness = v);
         Slide("How thick mist gets", 0, 1, 0.01f, _look.Haze, v => _look.Haze = v);
         Slide("Torch", 0.2f, 2.5f, 0.05f, _look.Torch, v => _look.Torch = v);

@@ -10,7 +10,7 @@ One small figure, one dark neighbourhood of real Warsaw, one torch, through chun
 It needs Godot 4.8 .NET, the .NET 10 SDK, Baltic Drive cloned beside this folder with its built map of Poland, and Tecton
 (set `TECTON` to its folder). Then run `python tools/borrow.py` once, let Godot import `game/`, and start `Play Codename MIST.bat`.
 
-Map data © OpenStreetMap contributors (ODbL). Elevation: GUGiK. Vegetation: Lumen. People: BadCharacters. Furniture: the Furniture Library pack (`game/Props/Furniture`).
+Map data © OpenStreetMap contributors (ODbL), also in the road recipes (`game/Data/roads`). Elevation: GUGiK. Vegetation: Lumen. People: BadCharacters. Furniture: the Furniture Library pack (`game/Props/Furniture`).
 Buildings and interiors: Tecton. Items and their
 pictures: Baltic Drive (Tom, with Codex). Interface art by Spark with OpenAI ImageGen, for Bad Ideas Works. Pixel-art edge lines: Leo Peltola's
 [Godot 3D pixel art demo](https://github.com/leopeltola/Godot-3d-pixelart-demo) (MIT).

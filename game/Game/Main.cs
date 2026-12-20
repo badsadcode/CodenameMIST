@@ -31,6 +31,7 @@ namespace Mist;
 /// --people=folder (jobs, traits, names),
 /// --lake=folder (water by dusk and torch, and what it costs; --still: without waves),
 /// --roads=folder (how roads join, at a dozen real places),
+/// --old (with any of these: without Roadworks' roads),
 /// --pieces=folder (does the furniture fit, how fast it draws, and a picture of each kind; --boxes: without our models),
 /// --open=folder --kinds=church,shop (real buildings of those kinds).
 /// </summary>
@@ -67,16 +68,20 @@ public partial class Main : Node
     private (int, int) _trimmedAt;
     private double _whereIn, _waited, _patience = 10;      // how long to wait for trees where there may be none
     private bool _scripted;
+    private bool _streets;             // Roadworks' roads are there, or there are none round here
+    private double _streetsIn;
     private double _tellAt = 20;       // when to say in the log what loading waits for
     private Vector3 _march, _aim = Vector3.Forward;       // the self-test's hands
 
-    private bool Settled => _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > _patience);
+    private bool Settled => _streets && _terrain.Settled && _terrain.PendingCollision == 0 && _content.Pending == 0 && _content.Cells > 0 && _trees.Missing == 0 && _grass.Pending == 0 && (_trees.Instances3D > 0 || _waited > _patience);
 
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
         _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
+        if (_args.ContainsKey("old")) _look.Roads = 1;
+        NewRoads.On = _look.Roads == 0;
         foreach (var (k, v) in _args) BalticDrive.Main.Args[k] = v;
         // a test keeps its own files, apart from the player's and from other tests running beside it
         // its window never takes the keyboard: somebody may be typing elsewhere, and their keys would end up in the test
@@ -166,6 +171,19 @@ public partial class Main : Node
         else if (_scripted) _ = Kerbs();
     }
 
+    /// <summary>Roadworks' roads: made before anything stands on them, and well before you walk to where they begin.</summary>
+    private void Streets(double x, double z, double delta)
+    {
+        if (NewRoads.On != (_look.Roads == 0)) { NewRoads.On = _look.Roads == 0; Travel(x, z); }
+        if (!_streets)
+        {
+            if (!NewRoads.Prepare(_world, x, z, 300)) { _waited = 0; return; }
+            _streets = true;
+            _you!.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);      // a pavement may have come under your feet
+        }
+        else if ((_streetsIn -= delta) < 0) { _streetsIn = 2; NewRoads.Prepare(_world, x, z, 1000); }
+    }
+
     /// <summary>Straight to another place in Poland (T on the map).</summary>
     private void Travel(double x, double z)
     {
@@ -177,7 +195,7 @@ public partial class Main : Node
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump();
-        _waited = 0; _patience = 1.5; _whereIn = 0; _tellAt = 20;
+        _streets = false; _waited = 0; _patience = 1.5; _whereIn = 0; _tellAt = 20;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
 
@@ -486,7 +504,8 @@ public partial class Main : Node
         WorldOrigin.Follow(x, z);
         var square = ((int)Math.Floor(x / MapTile.Size), (int)Math.Floor(z / MapTile.Size));
         if (square != _trimmedAt) { _trimmedAt = square; _world.Trim(x, z, 3); }      // forget the map far behind
-        _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f);
+        Streets(x, z, delta);
+        if (_streets) { _terrain.Update(x, z); _content.Update(x, z); _trees.Update(x, z, _you.GlobalPosition); _grass.Update(x, z, 1f); }
         if (_you.Frozen && !_person.Visible && !Settled && _waited > _tellAt)
         {
             _tellAt += 10;
