@@ -28,7 +28,7 @@ public static class NewRoads
     public static volatile bool On = true;
 
     /// <summary>Change it when what is kept on disk changes.</summary>
-    private const int Format = 2;
+    private const int Format = 5;
     /// <summary>How high the road's surface lies over the ground that Baltic Drive levels for it.</summary>
     private const float Bias = 0.10f;
     private const float Square = MapContentStreamer.CellSize;
@@ -45,6 +45,7 @@ public static class NewRoads
         // the piece as a picture, two spots a metre: what is there, how high it is raised (cm), how far it is to it (8ths of a metre)
         public int W, H;
         public byte[] Kind = [], Lift = [], Away = [];
+        public byte[] Deck = [];                 // where our bridges are: 1 where one walks, 2 where one drives
         public readonly Dictionary<(long, long), MeshData> Hard = new(), Lawn = new();
 
         public int Spot(double x, double z)
@@ -79,9 +80,43 @@ public static class NewRoads
 
     public static bool OnIt(double x, double z) => Away(x, z, out _, out _) <= 0;
 
-    /// <summary>Whether a piece of one of Baltic Drive's roads is left out. Bridges and tunnels stay its own for now, and so do
+    /// <summary>Whether a piece of one of Baltic Drive's roads or tram tracks is left out. Tunnels stay its own for now, and so do
     /// lanes that Roadworks has none for.</summary>
-    public static bool Replace(double x, double z, MapRoad road) => !road.IsRail && !road.IsBridge && road.Layer >= 0 && Here(x, z);
+    public static bool Replace(double x, double z, MapRoad road) => (road.IsTram || !road.IsRail) && (road.IsBridge ? Bridged(x, z) : road.Layer >= 0 && Here(x, z));
+
+    /// <summary>One of our bridges passes here.</summary>
+    public static bool Bridged(double x, double z) => Decked(x, z) != 0;
+
+    private static byte Decked(double x, double z)
+    {
+        if (On) foreach (var p in _ready) if (p.Spot(x, z) is >= 0 and var s) return p.Deck[s];
+        return 0;
+    }
+
+    /// <summary>A lamp or a tram's pole on one of our bridges: how high it stands, and off the carriageway, up to 4 m away. NaN:
+    /// there is no bridge, or it stays above <paramref name="below"/>, the wire the pole is for.</summary>
+    public static float OnDeck(MapContext ctx, ref float x, ref float z, float below = float.MaxValue)
+    {
+        if (!Bridged(ctx.Ox + x, ctx.Oz + z)) return float.NaN;
+        var (px, pz) = (x, z);
+        for (float r = 0; r <= 4 && Decked(ctx.Ox + px, ctx.Oz + pz) != 1; r += 0.5f)
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * MathF.Tau / 16;
+                (px, pz) = (x + MathF.Cos(a) * r, z + MathF.Sin(a) * r);
+                if (Decked(ctx.Ox + px, ctx.Oz + pz) == 1) break;
+            }
+        if (Decked(ctx.Ox + px, ctx.Oz + pz) != 1) (px, pz) = (x, z);
+        float near = float.MaxValue, deck = float.NaN;
+        foreach (var s in ctx.Segs)
+        {
+            if (!s.Road.IsBridge || s.Road.IsRail && !s.Road.IsTram) continue;
+            float d = s.Distance(px, pz, out float u) - (s.Road.IsTram ? 0 : s.Hw), h = s.Ya + (s.Yb - s.Ya) * u;
+            if (d < near && h < below) { near = d; deck = h + Bias; }
+        }
+        if (!float.IsNaN(deck)) (x, z) = (px, pz);
+        return deck;
+    }
 
     /// <summary>Inside an old square or yard that stays: its ground keeps out of the way as before, and nothing grows on it.</summary>
     public static bool Kept(MapContext ctx, float lx, float lz)
@@ -140,7 +175,7 @@ public static class NewRoads
         {
             if (geo.PavedFaces == null) return;
             for (int t = 0; t < m.I.Count; t += 3)
-                if (m.UV2[m.I[t]].X is < 150000 or > 250000) for (int k = 0; k < 3; k++) geo.PavedFaces.Add(m.V[m.I[t + k]]);     // not the paint
+                if (m.UV2[m.I[t]].X is < 150000 or (> 250000 and < 350000)) for (int k = 0; k < 3; k++) geo.PavedFaces.Add(m.V[m.I[t + k]]);     // not the paint and the rails
         }
     }
 
@@ -164,7 +199,7 @@ public static class NewRoads
         bool ready = true;
         foreach (var p in _known)
         {
-            double dx = Math.Max(0, Math.Abs(x - p.X) - 830), dz = Math.Max(0, Math.Abs(z - p.Z) - 830);
+            double dx = Math.Max(0, Math.Abs(x - p.X) - 900), dz = Math.Max(0, Math.Abs(z - p.Z) - 900);
             if (dx * dx + dz * dz > within * within) continue;
             p.Building ??= Task.Run(() => Make(world, p));
             ready &= p.Building.IsCompleted;
@@ -210,40 +245,58 @@ public static class NewRoads
         private const int Block = 32;
         private readonly int _w, _h;
         private readonly double _x0, _z0;
-        private readonly float[] _at;
+        private readonly float[] _at, _deck;
 
         public Levelled(MapWorld world, Place p, Recipe recipe)
         {
             var all = recipe.Nodes.Select(n => n.At).Concat(recipe.Roads.SelectMany(r => r.Via)).Concat(recipe.Areas.SelectMany(a => a.Outline)).ToList();
             _x0 = Math.Floor(all.Min(a => a.X)) - 50; _z0 = Math.Floor(all.Min(a => a.Z)) - 50;
             _w = ((int)(all.Max(a => a.X) - _x0) + 50) / Block + 1; _h = ((int)(all.Max(a => a.Z) - _z0) + 50) / Block + 1;      // in blocks
-            var at = _at = new float[_w * Block * _h * Block];
+            var at = _at = new float[_w * Block * _h * Block]; var deck = _deck = new float[at.Length];
             var (w, x0, z0) = (_w, p.X + _x0, p.Z + _z0);
             // half the machine: somebody may be walking about meanwhile
             Parallel.For(0, _w * _h, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2) }, () => new MapContext(world), (b, _, ctx) =>
             {
                 int bx = b % w * Block, bz = b / w * Block;
                 ctx.Reset(x0 + bx, z0 + bz, 0, 0, Block, Block, withPoints: false);
-                for (int j = 0; j < Block; j++) for (int i = 0; i < Block; i++) at[(bz + j) * w * Block + bx + i] = ctx.Height(i, j, 0, out float _);
+                for (int j = 0; j < Block; j++)
+                    for (int i = 0; i < Block; i++)
+                    {
+                        int s = (bz + j) * w * Block + bx + i;
+                        at[s] = ctx.Height(i, j, 0, out float _);
+                        // the deck of the nearest bridge, as high as the map has it: that is what its ramps lead up to
+                        (deck[s], float near) = (float.NaN, 8);
+                        foreach (var r in ctx.Segs)
+                        {
+                            if (!r.Road.IsBridge || r.Road.IsRail && !r.Road.IsTram) continue;
+                            float d = r.Distance(i, j, out float u) - (r.Road.IsTram ? 0 : r.Hw);
+                            if (d < near) { near = d; deck[s] = r.Ya + (r.Yb - r.Ya) * u; }
+                        }
+                    }
                 return ctx;
             }, _ => { });
         }
 
-        public double At(double x, double z)
+        public double At(double x, double z) => Between(_at, x, z);
+
+        /// <summary>How high a bridge's deck is there; nothing away from bridges.</summary>
+        public double? Deck(double x, double z) => Between(_deck, x, z) is var h && double.IsNaN(h) ? null : h;
+
+        private double Between(float[] grid, double x, double z)
         {
             int side = _w * Block;
             double fx = Math.Clamp(x - _x0, 0, side - 1.001), fz = Math.Clamp(z - _z0, 0, _h * Block - 1.001);
             int i = (int)fx, j = (int)fz, s = j * side + i;
             double a = fx - i, b = fz - j;
-            return (_at[s] * (1 - a) + _at[s + 1] * a) * (1 - b) + (_at[s + side] * (1 - a) + _at[s + side + 1] * a) * b;
+            return (grid[s] * (1 - a) + grid[s + 1] * a) * (1 - b) + (grid[s + side] * (1 - a) + grid[s + side + 1] * a) * b;
         }
     }
 
     private static void Build(MapWorld world, Place p, Recipe recipe)
     {
-        // Baltic Drive has bridges and tunnels at heights of its own; until ours fit the ground there, its own stay, and the street
-        // is cut straight off where they begin
-        var off = recipe.Roads.Where(r => r.Structure != Structure.Ground).ToList();
+        // Baltic Drive has sunk roads at depths of its own; until our tunnels fit those, its own stay, and the street is cut straight
+        // off where they begin
+        var off = recipe.Roads.Where(r => r.Structure == Structure.Tunnel).ToList();
         var ends = off.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
         recipe.Roads.RemoveAll(off.Contains);
         foreach (var n in recipe.Nodes)
@@ -251,8 +304,9 @@ public static class NewRoads
         var used = recipe.Roads.SelectMany(r => new[] { r.From, r.To }).ToHashSet();
         recipe.Nodes.RemoveAll(n => !used.Contains(n.Id));
 
-        var result = Roadbuilder.Build(recipe, null, new Levelled(world, p, recipe).At);
-        Draw(p, result.Plan);
+        var ground = new Levelled(world, p, recipe);
+        var result = Roadbuilder.Build(recipe, null, ground.At, ground.Deck);
+        Draw(p, result, ground);
         var way = new Ways(recipe);
         foreach (var part in result.Meshes)
         {
@@ -262,6 +316,9 @@ public static class NewRoads
             {
                 Span<int> at = [part.Indices[t], part.Indices[t + 1], part.Indices[t + 2]];
                 var mid = (part.Positions[at[0]] + part.Positions[at[1]] + part.Positions[at[2]]) / 3;
+                // the pavement of a road below climbs the bank where a bridge begins: not up through the deck
+                if (part.Layer == "ground" && Covered(p, p.X + mid.X, p.Z + mid.Z) && ground.Deck(mid.X, mid.Z) is { } deck
+                    && Math.Max(part.Positions[at[0]].Y, Math.Max(part.Positions[at[1]].Y, part.Positions[at[2]].Y)) > deck - 0.4) continue;
                 var key = ((long)Math.Floor((p.X + mid.X) / Square), (long)Math.Floor((p.Z + mid.Z) / Square));
                 var into = lawn ? p.Lawn : p.Hard;
                 if (!into.TryGetValue(key, out var m)) into[key] = m = new MeshData();
@@ -272,7 +329,7 @@ public static class NewRoads
                 foreach (int i in at)
                 {
                     var (v, n) = (part.Positions[i], part.Normals[i]);
-                    var uv = slabs ? new Vector2(v.X * along.Y - v.Z * along.X, v.X * along.X + v.Z * along.Y) : new Vector2(v.X * 0.4f, v.Z * 1.2f);
+                    var uv = part.Material == "track_gravel" ? new Vector2(part.Uv[i].X, part.Uv[i].Y) : slabs ? new Vector2(v.X * along.Y - v.Z * along.X, v.X * along.X + v.Z * along.Y) : new Vector2(v.X * 0.4f, v.Z * 1.2f);
                     if (lawn) m.Add(new(v.X + ox, v.Y + Bias, v.Z + oz), new(n.X, n.Y, n.Z), Vector2.Zero, Vector2.Zero, Turf);
                     else m.Add(new(v.X + ox, v.Y + Bias, v.Z + oz), new(n.X, n.Y, n.Z), uv, new Vector2(flag, 0), color);
                 }
@@ -282,14 +339,25 @@ public static class NewRoads
         }
     }
 
+    /// <summary>Well under one of the piece's bridges, not just at its edge.</summary>
+    private static bool Covered(Place p, double x, double z)
+    {
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+                if (p.Spot(x + i * Raster, z + j * Raster) is var s && (s < 0 || p.Deck[s] == 0)) return false;
+        return true;
+    }
+
     private static readonly Color Turf = new(0.05f, 0, 0, 0);      // a little forest floor, as on a lawn (Shaders/terrain.gdshader)
     private static Color Code(float kind) => new(kind, 0, 1, 2 / 255f);
 
     /// <summary>Which of the road shader's surfaces a material is (Shaders/map_road.gdshader and tools/borrow.py, ROAD).</summary>
     private static (Color Color, float Flag, bool Slabs) Looks(string material)
     {
-        const float surface = 100000, paint = 200000, red = 300000;
+        const float surface = 100000, paint = 200000, red = 300000, rail = 400000;
         if (material == "marking_white") return (Code(0), paint, false);
+        if (material == "rail") return (Code(0.75f), rail, false);
+        if (material == "track_gravel") return (Code(1), surface, false);      // ballast, with sleepers
         if (material.StartsWith("bike_lane")) return (Code(0), red, false);
         if (material is "kerb" or "parapet" || material.EndsWith("concrete")) return (Code(0.25f), surface, false);
         if (material.EndsWith("_paving") || material.EndsWith("_cobble")) return (Code(0.89f), surface, true);
@@ -339,35 +407,46 @@ public static class NewRoads
     }
 
     /// <summary>The plan as a picture that can be asked quickly: the ground, the posts and the trees ask many thousand times.</summary>
-    private static void Draw(Place p, Plan plan)
+    private static void Draw(Place p, RoadworksResult result, Levelled ground)
     {
+        var plan = result.Plan;
         double x0 = plan.Vertices.Min(v => v.X) / Mm.PerMetre - 8, z0 = plan.Vertices.Min(v => v.Z) / Mm.PerMetre - 8;
         double x1 = plan.Vertices.Max(v => v.X) / Mm.PerMetre + 8, z1 = plan.Vertices.Max(v => v.Z) / Mm.PerMetre + 8;
         (p.MinX, p.MinZ, p.MaxX, p.MaxZ) = (p.X + x0, p.Z + z0, p.X + x1, p.Z + z1);
         p.W = (int)Math.Ceiling((x1 - x0) / Raster); p.H = (int)Math.Ceiling((z1 - z0) / Raster);
         p.Kind = new byte[p.W * p.H]; p.Lift = new byte[p.W * p.H]; p.Away = new byte[p.W * p.H];
-        for (int t = 0; t < plan.Triangles.Count; t++)
+        p.Deck = new byte[p.W * p.H];
+        foreach (var layer in result.Layers)
         {
-            var own = plan.Owner[t];
-            if (own.Kind == Kind.Outside) continue;
-            var kind = own.Surface == Surface.Grass && !own.Driven && own.Kind != Kind.Kerb ? Is.Grass : own.Driven ? Is.Driven : Is.Walked;
-            var (ia, ib, ic) = plan.Triangles[t];
-            var (a, b, c) = (plan.Vertices[ia].ToP2(), plan.Vertices[ib].ToP2(), plan.Vertices[ic].ToP2());
-            double area = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
-            if (Math.Abs(area) < 1e-9) continue;
-            byte lift = own.Raised ? (byte)Math.Clamp((plan.Lift[ia] + plan.Lift[ib] + plan.Lift[ic]) / 3 * 100, 0, 255) : (byte)0;
-            int I(double x) => (int)Math.Floor((x - x0) / Raster - 0.5);
-            int J(double z) => (int)Math.Floor((z - z0) / Raster - 0.5);
-            int i0 = Math.Max(0, I(Math.Min(a.X, Math.Min(b.X, c.X)))), i1 = Math.Min(p.W - 1, I(Math.Max(a.X, Math.Max(b.X, c.X))) + 1);
-            int j0 = Math.Max(0, J(Math.Min(a.Z, Math.Min(b.Z, c.Z)))), j1 = Math.Min(p.H - 1, J(Math.Max(a.Z, Math.Max(b.Z, c.Z))) + 1);
-            for (int j = j0; j <= j1; j++)
-                for (int i = i0; i <= i1; i++)
-                {
-                    double x = x0 + (i + 0.5) * Raster, z = z0 + (j + 0.5) * Raster;
-                    if (((b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X)) / area < 0 || ((c.X - b.X) * (z - b.Z) - (c.Z - b.Z) * (x - b.X)) / area < 0
-                        || ((a.X - c.X) * (z - c.Z) - (a.Z - c.Z) * (x - c.X)) / area < 0) continue;
-                    p.Kind[j * p.W + i] = (byte)kind; p.Lift[j * p.W + i] = lift;
-                }
+            bool bridge = layer.Name.StartsWith("bridge");
+            if (!bridge && layer.Name != "ground") continue;
+            plan = layer.Plan;
+            for (int t = 0; t < plan.Triangles.Count; t++)
+            {
+                var own = plan.Owner[t];
+                if (own.Kind == Kind.Outside) continue;
+                bool track = own.Name.StartsWith("track");
+                var kind = track ? Is.Driven : own.Surface == Surface.Grass && !own.Driven && own.Kind != Kind.Kerb ? Is.Grass : own.Driven ? Is.Driven : Is.Walked;
+                var (ia, ib, ic) = plan.Triangles[t];
+                var (a, b, c) = (plan.Vertices[ia].ToP2(), plan.Vertices[ib].ToP2(), plan.Vertices[ic].ToP2());
+                double area = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
+                if (Math.Abs(area) < 1e-9) continue;
+                byte lift = own.Raised ? (byte)Math.Clamp((plan.Lift[ia] + plan.Lift[ib] + plan.Lift[ic]) / 3 * 100, 0, 255) : (byte)0;
+                int I(double x) => (int)Math.Floor((x - x0) / Raster - 0.5);
+                int J(double z) => (int)Math.Floor((z - z0) / Raster - 0.5);
+                int i0 = Math.Max(0, I(Math.Min(a.X, Math.Min(b.X, c.X)))), i1 = Math.Min(p.W - 1, I(Math.Max(a.X, Math.Max(b.X, c.X))) + 1);
+                int j0 = Math.Max(0, J(Math.Min(a.Z, Math.Min(b.Z, c.Z)))), j1 = Math.Min(p.H - 1, J(Math.Max(a.Z, Math.Max(b.Z, c.Z))) + 1);
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        double x = x0 + (i + 0.5) * Raster, z = z0 + (j + 0.5) * Raster;
+                        if (((b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X)) / area < 0 || ((c.X - b.X) * (z - b.Z) - (c.Z - b.Z) * (x - b.X)) / area < 0
+                            || ((a.X - c.X) * (z - c.Z) - (a.Z - c.Z) * (x - c.X)) / area < 0) continue;
+                        // where a bridge begins it still lies on the ground, which has to make room as under a street
+                        if (bridge) p.Deck[j * p.W + i] = (byte)(kind == Is.Driven ? 2 : 1);
+                        if (!bridge || ground.Deck(x, z) is { } deck && Math.Abs(deck - ground.At(x, z)) < 1) { p.Kind[j * p.W + i] = (byte)kind; p.Lift[j * p.W + i] = lift; }
+                    }
+            }
         }
         // how far to the nearest of it, in two sweeps (4 a step, 6 a slanting one: 8ths of a metre, near enough)
         const int most = (int)(Far * 8);
@@ -395,7 +474,7 @@ public static class NewRoads
             using (var w = new BinaryWriter(new System.IO.Compression.BrotliStream(File.Create(part), System.IO.Compression.CompressionLevel.Fastest)))
             {
                 w.Write(p.MinX); w.Write(p.MinZ); w.Write(p.MaxX); w.Write(p.MaxZ); w.Write(p.W); w.Write(p.H);
-                w.Write(p.Kind); w.Write(p.Lift); w.Write(p.Away);
+                w.Write(p.Kind); w.Write(p.Lift); w.Write(p.Away); w.Write(p.Deck);
                 foreach (var all in new[] { p.Hard, p.Lawn })
                 {
                     w.Write(all.Count);
@@ -425,7 +504,7 @@ public static class NewRoads
         {
             using var r = new BinaryReader(new System.IO.Compression.BrotliStream(File.OpenRead(file), System.IO.Compression.CompressionMode.Decompress));
             p.MinX = r.ReadDouble(); p.MinZ = r.ReadDouble(); p.MaxX = r.ReadDouble(); p.MaxZ = r.ReadDouble(); p.W = r.ReadInt32(); p.H = r.ReadInt32();
-            p.Kind = r.ReadBytes(p.W * p.H); p.Lift = r.ReadBytes(p.W * p.H); p.Away = r.ReadBytes(p.W * p.H);
+            p.Kind = r.ReadBytes(p.W * p.H); p.Lift = r.ReadBytes(p.W * p.H); p.Away = r.ReadBytes(p.W * p.H); p.Deck = r.ReadBytes(p.W * p.H);
             foreach (var all in new[] { p.Hard, p.Lawn })
                 for (int squares = r.ReadInt32(); squares > 0; squares--)
                 {

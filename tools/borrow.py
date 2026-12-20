@@ -48,7 +48,7 @@ def fetch_tecton():
 fetch_tecton()
 
 # Roadworks makes the roads of the places in game/Data/roads: one fixed version of it, like Tecton.
-ROADWORKS, ROADWORKS_VERSION = Path(os.environ.get("ROADWORKS", ROOT.parent / "Roadworks")), "c85a1e9"
+ROADWORKS, ROADWORKS_VERSION = Path(os.environ.get("ROADWORKS", ROOT.parent / "Roadworks")), "6d3065b"
 
 def fetch_roadworks():
     target, stamp = ROOT / "lib/Roadworks", ROOT / "lib/Roadworks/version.txt"
@@ -71,9 +71,9 @@ NEW = "Mist.NewRoads"
 CODE = {
     "Map/MapMesher.cs": [
         ("if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n",
-         "if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n            else if (" + NEW + ".Replace(ctx.Ox + mx, ctx.Oz + mz, s.Road)) { }\n"),
+         "if (" + NEW + ".Replace(ctx.Ox + mx, ctx.Oz + mz, s.Road)) { }\n            else if (s.Road.IsTram) { if (lod <= 1) AddTramSegment(geo.Roads, ctx, s); }\n"),
         ("if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size) continue;\n",
-         "if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size || !j.Elevated && " + NEW + ".Here(ctx.Ox + cx, ctx.Oz + cz)) continue;\n"),
+         "if (j.Ghost || cx < 0 || cx >= size || cz < 0 || cz >= size || (j.Elevated ? " + NEW + ".Bridged(ctx.Ox + cx, ctx.Oz + cz) : " + NEW + ".Here(ctx.Ox + cx, ctx.Oz + cz))) continue;\n"),
         ("        AddGapFills(ctx, size, lod, geo);\n", "        " + NEW + ".AddTo(ctx.Ox, ctx.Oz, geo);\n        AddGapFills(ctx, size, lod, geo);\n"),
         ("if (mx < 0 || mx >= size || mz < 0 || mz >= size) continue;\n                if (ja.OffX",
          "if (mx < 0 || mx >= size || mz < 0 || mz >= size || " + NEW + ".Here(ctx.Ox + mx, ctx.Oz + mz)) continue;\n                if (ja.OffX"),
@@ -82,6 +82,11 @@ CODE = {
         ("                        bool near = false;\n                        foreach (var q in poles)",
          "                        if (!" + NEW + ".StepOff(ctx.Ox, ctx.Oz, ref pole.X, ref pole.Y)) continue;\n                        bool near = false;\n                        foreach (var q in poles)"),
         ("        const float Clear = 0.7f;\n", "        if (" + NEW + ".Here(ctx.Ox + x, ctx.Oz + z)) return " + NEW + ".StepOff(ctx.Ox, ctx.Oz, ref x, ref z);\n        const float Clear = 0.7f;\n"),
+        # lamps and the trams' poles stand on our bridges, not under them
+        ("            if (!StepOffRoad(ctx, ref p.X, ref p.Z)) continue;\n", "            float bridge = kind == MapPointKind.Lamp ? " + NEW + ".OnDeck(ctx, ref p.X, ref p.Z) : float.NaN;\n            if (float.IsNaN(bridge) && !StepOffRoad(ctx, ref p.X, ref p.Z)) continue;\n"),
+        ("            if (!float.IsNaN(onDeck)) y = onDeck;\n", "            if (!float.IsNaN(bridge)) y = bridge;\n            else if (!float.IsNaN(onDeck)) y = onDeck;\n"),
+        ("                float gy = ctx.Height(pole.X, pole.Y, 0f, out _), wy = s.Ya + (s.Yb - s.Ya) * t + 5.6f;\n",
+         "                float wy = s.Ya + (s.Yb - s.Ya) * t + 5.6f, gy = " + NEW + ".OnDeck(ctx, ref pole.X, ref pole.Y, wy);\n                if (float.IsNaN(gy)) gy = ctx.Height(pole.X, pole.Y, 0f, out _);\n"),
     ],
     "Map/MapWorld.cs": [
         ("            bool loose = road != null && (road.Unpaved || road.IsRail);\n",
@@ -205,12 +210,25 @@ ROAD = [
     ("\tasphalt *= 1.0 - 0.55 * crack * step(0.55, vnoise(vec2(v * 0.02, 3.0)));",
      "\tif (UV2.x > 50000.0) asphalt *= 1.0 - 0.45 * smoothstep(0.014, 0.0, abs(vnoise(UV * vec2(1.9, 0.65)) - 0.5)) * smoothstep(0.55, 0.75, vnoise(UV * vec2(0.22, 0.07) + 5.0)) * fade;\n\telse asphalt *= 1.0 - 0.55 * crack * step(0.55, vnoise(vec2(v * 0.02, 3.0)));"),
     ("\tvec3 col = mix(asphalt, vec3(0.42, 0.40, 0.34), paint);",
-     "\tif (UV2.x > 50000.0) paint = UV2.x > 150000.0 && UV2.x < 250000.0 ? mix(0.35, 0.95, wear) : 0.0;\n\tif (UV2.x > 250000.0) asphalt *= vec3(2.6, 1.15, 0.95);\n\tvec3 col = mix(asphalt, vec3(0.42, 0.40, 0.34), paint);"),
+     "\tif (UV2.x > 50000.0) paint = UV2.x > 150000.0 && UV2.x < 250000.0 ? mix(0.35, 0.95, wear) : 0.0;\n\tif (UV2.x > 250000.0 && UV2.x < 350000.0) asphalt *= vec3(2.6, 1.15, 0.95);\n\tvec3 col = mix(asphalt, vec3(0.42, 0.40, 0.34), paint);"),
     ("\tcol = mix(col, gravel, shoulder);", "\tif (UV2.x > 50000.0) shoulder = 0.0;\n\tcol = mix(col, gravel, shoulder);"),
 ]
 
+# a bridge over your head opens round you, like leaves do
+ROAD_CUT = """
+	if (!IN_SHADOW_PASS && cut_focus.w > 0.5) {
+		vec3 cut_p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		float cut_side = dot(cut_p, cut_view.xyz);
+		if (cut_p.y > 1.5 && cut_side < -0.6) {
+			float cut_open = 1.0 - smoothstep(5.0, 8.0, length(cut_p - cut_view.xyz * cut_side));
+			ivec2 cut_px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (cut_open * 0.95 > float(cut_px.x * 2 + (cut_px.x ^ cut_px.y)) * 0.25) discard;
+		}
+	}"""
+
 def patch(text, kind):
     if kind == "road":
+        text = text.replace("void fragment() {", CUT + "void fragment() {" + ROAD_CUT, 1)
         for old, new in ROAD:
             assert text.count(old) == 1, old
             text = text.replace(old, new)

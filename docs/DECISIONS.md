@@ -172,12 +172,21 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   - **Built once, then kept** in `user://roads`: 14 and 18 s the first time, about 1 s after. Most of a minute went into asking for the
     ground's height 11 million times; it is now measured once at every metre.
 - **D66, 20 Dec 2026. Bridges and tunnels stay Baltic Drive's for now**, at its heights; the new street is cut straight off where they
-  begin. Lanes that Roadworks leaves out (private drives) stay old ones too.
+  begin. Lanes that Roadworks leaves out (private drives) stay old ones too. (Bridges since D67 ours; tunnels still not.)
+- **D67, 20 Dec 2026. Trams and bridges from Roadworks** (0.3.1; Tom: "Trams and bridges"), and a third area: Powiśle, with most
+  Poniatowskiego from end to end and Rondo Waszyngtona.
+  - **Tracks** have a bed: gravel with sleepers, or paving on squares; kerbs, medians and lawns open for them. The rails are drawn
+    only, nobody trips over them. Wires and their poles stay Baltic Drive's.
+  - **One bridge** where roads and tracks run side by side, on piers, instead of a deck each with the rails hanging between them.
+  - **The map says how high.** A bridge takes its height from Baltic Drive's map, every metre, and the streets come up to it. The
+    other way round (the bridge leaning to the ground) crumpled the road: right beside a bridge's start the ground is 7 m lower.
+  - **Where a bridge begins it still lies on the ground**: there the ground makes room as under a street, and a lower road's pavement
+    that climbs the bank under the deck is left out. Lamps and tram poles stand on the bridge.
+- **D68, 20 Dec 2026. A bridge over your head opens round you**, as leaves do, or you couldn't see yourself under it. Old bridges too.
 
 ## Open
 
-- **Roadworks, not there yet:** tram tracks have no bed of their own (on Rondo Dmowskiego they cross the round lawn); all of Poland needs
-  the roads made in pieces during the map build; car parks still have the map's coarse grey patches round them.
+- **Roadworks, not there yet:** tunnels (still the old ones), tram stops and switches; all of Poland needs the roads made in pieces during the map build; car parks still have the map's coarse grey patches round them.
 
 - **The title:** "Rotland" was Tom's idea, but a zombie survival game of that name is announced on Steam for 2027. Taken.
 

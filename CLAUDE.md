@@ -22,7 +22,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   in `docs/FOR_TECTON.md`.
 - `NewRoads.cs`: Roadworks' roads, as a test, where `game/Data/roads` has a recipe (our road library, `E:/Claude/Projects/Roadworks`, at the
   version fixed in `tools/borrow.py`; never edit `lib/Roadworks`). Four of Baltic Drive's files are compiled from changed copies in
-  `lib/Baltic` (CODE in `tools/borrow.py`): run it after Baltic Drive changes. Check: `-- --roads=<folder>` (`--old`: the old roads).
+  `lib/Baltic` (CODE in `tools/borrow.py`): run it after Baltic Drive changes. Check: `-- --roads=<folder>` (`--old`: the old roads; `--bridge`: only
+  most Poniatowskiego, on foot over and under it). Tunnels are still Baltic Drive's.
   A new place: `tools/cut_map.py` and `roadworks osm ... --baltic` in Roadworks, 1.6 km square, the recipe into `game/Data/roads`.
 - `Furniture.cs`: which models stand for which of Tecton's furniture. After changing it: `-- --pieces=<folder> --bright` (does it fit,
   and a picture of each kind).
