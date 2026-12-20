@@ -232,7 +232,12 @@ public sealed partial class Figure : CharacterBody3D
         (_skeleton, _tree) = look.Build(_model);
         FreeArms();
         foreach (var m in _model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) m.Layers = Own;
+        _marked = false;
     }
+
+    private bool _marked;
+    /// <summary>Outlined, or not (<see cref="Outlines"/>).</summary>
+    public void Mark(bool on) { if (_marked != on) Outlines.Mark(_model, _marked = on); }
 
     /// <summary>Somebody lying as they fell, for the ones before you: no physics, no moving. Must be in the tree already.</summary>
     public static Skeleton3D? Lie(Node3D under, uint layer, int seed = 0)

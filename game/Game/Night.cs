@@ -42,6 +42,8 @@ public sealed partial class Night : Node3D
     public int LampsLit => _lamps.Count(l => l.Light.Visible);
     /// <summary>Each lamp's place and how strongly it burns (0: none), for the glow in the mist.</summary>
     public Vector4[] Glows() => _lamps.Select(l => new Vector4(l.Light.Position.X, l.Light.Position.Y, l.Light.Position.Z, l.Light.Visible ? l.Strength : 0)).ToArray();
+    /// <summary>Is there a burning street lamp within so many metres of a place?</summary>
+    public bool Lit(Vector3 at, float within) => _lamps.Any(l => l.Light.Visible && ((l.Light.Position - at) with { Y = 0 }).Length() < within);
     public int LampsWorking => _posts.Values.Sum(p => p.Length);
 
     public override void _Ready()

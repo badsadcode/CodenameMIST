@@ -15,6 +15,18 @@ public sealed partial class Eye : Node
     public const float Back = 110f;
     public readonly SubViewport World = new() { Name = "World", OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, PositionalShadowAtlasSize = 4096 };
     public readonly Camera3D Camera = new() { Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.5f, Far = 320f };
+    /// <summary>Only those who are outlined, in white on nothing, as the camera sees them: the enlarging shader draws their edge.</summary>
+    private readonly SubViewport _outlined = new()
+    {
+        Name = "Outlined", TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, PositionalShadowAtlasSize = 0, DebugDraw = Viewport.DebugDrawEnum.Unshaded,
+        World3D = null,
+    };
+    private readonly Camera3D _second = new()
+    {
+        Projection = Camera3D.ProjectionType.Orthogonal, Near = 0.5f, Far = 320f, CullMask = Outlines.Layer,
+        Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor, AmbientLightSource = Godot.Environment.AmbientSource.Disabled },
+    };
+    private bool _outlining, _self;
     private readonly TextureRect _screen = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly ShaderMaterial _enlarge = new(), _air = new();
     private readonly Look _look;
@@ -39,16 +51,28 @@ public sealed partial class Eye : Node
         AddChild(World);
         World.AddChild(Camera);
         Camera.Current = true;
+        _outlined.World3D = World.FindWorld3D();
+        AddChild(_outlined);
+        _outlined.AddChild(_second);
+        _second.Current = true;
         _air.Shader = GD.Load<Shader>("res://Game/Air/air.gdshader");
         _air.RenderPriority = 127;
         Camera.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _air, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _enlarge.Shader = GD.Load<Shader>("res://Game/Air/screen.gdshader");
         _screen.Material = _enlarge;
         _screen.Texture = World.GetTexture();
+        _enlarge.SetShaderParameter("outlined", _outlined.GetTexture());
         _screen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var layer = new CanvasLayer { Layer = 0 };
         layer.AddChild(_screen);
         AddChild(layer);
+    }
+
+    /// <summary>Is anybody outlined, and are you? Without them the second picture isn't drawn at all.</summary>
+    public void Outlining(bool any, bool self)
+    {
+        (_outlining, _self) = (any, self);
+        _outlined.RenderTargetUpdateMode = any ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
     }
 
     /// <summary>One step of the turn (or, turning freely, a little of it).</summary>
@@ -107,12 +131,17 @@ public sealed partial class Eye : Node
         var win = GetWindow().Size;
         int h = high ? Math.Max(16, win.Y) : (int)_look.Pixels, w = Math.Max(16, (int)MathF.Round(h * win.X / (float)Math.Max(1, win.Y)));
         if (World.Size != new Vector2I(w + 2, h + 2)) World.Size = new Vector2I(w + 2, h + 2);      // a spare pixel all round
+        if (_outlined.Size != World.Size) _outlined.Size = World.Size;
         float unit = _zoom / h;
         Camera.Size = unit * (h + 2);
         var basis = Basis.FromEuler(new Vector3(-Mathf.DegToRad(_look.Tilt), _yaw, 0));
         var at = _focus + basis.Z * Back;
         float a = at.Dot(basis.X) / unit, b = at.Dot(basis.Y) / unit, ra = high ? a : MathF.Round(a), rb = high ? b : MathF.Round(b);
         Camera.Transform = new Transform3D(basis, at + basis.X * ((ra - a) * unit) + basis.Y * ((rb - b) * unit));
+        (_second.Transform, _second.Size) = (Camera.Transform, Camera.Size);
+        _enlarge.SetShaderParameter("outlining", _outlining);
+        var self = target + Vector3.Up * 0.9f - Camera.Position;
+        _enlarge.SetShaderParameter("self", _self ? new Vector4(self.Dot(basis.X) / unit + (w + 2) / 2f, (h + 2) / 2f - self.Dot(basis.Y) / unit, 0.75f / unit, 1.25f / unit) : Vector4.Zero);
 
         var m = _look.Mood;
         _enlarge.SetShaderParameter("seen", new Vector2(w, h));

@@ -151,7 +151,7 @@ public sealed partial class Infected : CharacterBody3D
     }
 
     /// <summary>Like <see cref="Clear"/>, for eyes: a wire fence or a railing doesn't hide you.</summary>
-    private bool Sees(Vector3 from, Vector3 to, bool through)
+    public bool Sees(Vector3 from, Vector3 to, bool through)
     {
         uint solid = Bodies.Interior | Bodies.Props | (through ? 0 : Bodies.Buildings);
         for (int fences = 0; fences < 4; fences++)
@@ -167,6 +167,10 @@ public sealed partial class Infected : CharacterBody3D
         }
         return false;
     }
+
+    private bool _marked;
+    /// <summary>Outlined, or not (<see cref="Outlines"/>).</summary>
+    public void Mark(bool on) { if (_marked != on) Outlines.Mark(_model, _marked = on); }
 
     /// <summary>Goes to see what that was.</summary>
     public void Hear(Vector3 at)

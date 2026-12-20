@@ -62,6 +62,7 @@ public partial class Main : Node
     private Job? _using;       // what your hands are busy with
     private Waters _waters = null!;
     private Horde _horde = null!;
+    private Outlines _outlines = null!;
     private SkillsScreen _skills = null!;
     private PersonScreen _person = null!;
     private (double X, double Z) _start;
@@ -78,7 +79,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "outline", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         if (_args.ContainsKey("old")) _look.Roads = 1;
         NewRoads.On = _look.Roads == 0;
@@ -132,6 +133,7 @@ public partial class Main : Node
         _horde.Hit += Caught;
         _bodies.Horde = _horde;
         _night = new Night();
+        _outlines = new Outlines(_you, _horde, _rooms, _night, _eye);
         foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
@@ -160,6 +162,7 @@ public partial class Main : Node
         else if (_args.TryGetValue("needs", out folder)) _ = NeedsTest(folder);
         else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
         else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
+        else if (_args.TryGetValue("outline", out folder)) _ = OutlineTest(folder);
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
@@ -525,6 +528,7 @@ public partial class Main : Node
         _bodies.Update(x, z, _you.Down);
         if (!_you.Frozen) { Ruled(delta); _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
         _horde.Update(delta);
+        _outlines.Update(delta, _asleep);
         Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);

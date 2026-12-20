@@ -145,6 +145,12 @@ public static class Rules
     public static readonly Rule Remembers = Number("remember_seconds", 14, 0, 3600, "How long they keep following after they lose sight of you.");
     public static readonly Rule HoldOn = Number("hold_you_back", 0.25f, 0, 1, "The share of your pace each one within arm's length takes away.");
 
+    private static readonly bool _seeing = Group("seeing", "What your figure sees, and the green outlines of those it sees but a building hides from you");
+    public static readonly Rule Outlined = YesNo("outlines", true, "Whether there are outlines. Without them a building in the way can hide the infected, and you.");
+    public static readonly Rule SeeDark = Number("see_in_the_dark", 10, 0, 100, "How many metres off your figure makes somebody out by moonlight.");
+    public static readonly Rule SeeTorch = Number("see_by_torch", 24, 0, 100, "The same for somebody in the light of its torch.");
+    public static readonly Rule SeeLamps = Number("see_under_lamps", 45, 0, 100, "The same for somebody under a burning street lamp. Thick mist halves all three.");
+
     private static readonly bool _wounds = Group("wounds", "What their blows do to you");
     public static readonly Rule Skin = Number("break_the_skin", 0.7f, 0, 1, "How often a blow leaves a wound and not just a bruise (1: always).");
     public static readonly Rule Cuts = Number("deep_cuts", 0.3f, 0, 1, "How many of the wounds are deep cuts. What's neither cut nor bite is a scratch.");

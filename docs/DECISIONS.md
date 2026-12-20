@@ -199,6 +199,14 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D70, 20 Dec 2026. Test windows are moved off the screens by us** (`TestWindow.cs`), and told in Windows' own way never to take the
   keyboard. Godot's switch for that (D63) hid the open window, and Windows showed Tom a grey one in its place; and Godot no longer
   puts a window where `--position` asks if that is off every screen.
+- **D71, 20 Dec 2026. Green outlines: cruel, but fair** (Tom's idea). Somebody whom your figure really sees, but a building or a bridge
+  hides from the camera, gets a thin green line round them; you get a paler one when you're hidden. What the figure sees is judged
+  from its own eyes, as the infected judge theirs: the way it faces (some 70 degrees to each side), nothing solid between (wire fences
+  and railings don't count), and the light: 10 m by the moon, 24 m in its torch's light, 45 m under a burning street lamp, half that
+  in thick mist. All of it is in the settings (`seeing`), and the outlines can be switched off there.
+  - **How:** those outlined are also drawn, on a render layer of their own, into a second small picture without light or shadows, and
+    the enlarging shader draws a line just outside them. 0.1 to 0.2 ms a frame, nothing when nobody is outlined.
+  - **Not yet:** trees and the walls inside buildings hide nobody here; the floors above you, which aren't drawn, don't either.
 
 ## Open
 
@@ -215,10 +223,6 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **A newer Tecton can rename or move furniture.** What was searched is remembered by the piece's name, so moving the pin could
   fill searched wardrobes again. Fine for now; needs an answer before anybody has a save they care about.
 
-- **When a building hides the view.** Turning the camera (D10) isn't enough in the dense parts of Warsaw. Tom's idea, for later (20 Dec
-  2026): the game may be cruel, but fair. Somebody whom your figure could really see, but a building hides from the camera, gets a thin
-  green outline: only when the figure faces them and they are within sight. Walls count from the figure's eyes, so an outline never
-  gives away what it couldn't see.
 
 - **A Godot C# hiccup while the trees load**, now and then: "Handle is not initialized" in Baltic Drive's `TreeCatalog.PartsOf`
   (`Resource.Duplicate` racing the garbage collector, a cousin of Baltic Drive's D145). Nothing looked wrong after it. It's

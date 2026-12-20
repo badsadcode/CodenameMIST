@@ -38,6 +38,8 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
 - `Horde.cs` (who lives where, your footsteps, noise), `Infected.cs` (one of them), `Fighting.cs` (hitting back), `Feet.cs` (how
   you and they walk). Check: `-- --infected=<folder>`; what a crowd costs: add `--crowd` and run it alone. Other tests have none
   about, except `--shots`, where they do no harm.
+- `Outlines.cs`: who your figure sees though a building hides them from the camera (green lines drawn by `Air/screen.gdshader`).
+  Check: `-- --outline=<folder>` (`--cost`: what they take; alone).
 - `Wounds.cs` (half of `Body`: wounds, bandages, the illness), `WoundsPanel.cs` (half of `PackScreen`: H). Those before you who rise
   are `Infected` with a `gone/` key; the stash's `Gone` says whether they lie, walk or are down for good. Check: `-- --wounds=<folder>`.
 - Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.

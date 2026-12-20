@@ -210,6 +210,14 @@ public sealed partial class Rooms : Node3D
         Doors(you);
     }
 
+    /// <summary>A spot on the part of your building that isn't drawn now: the floors above you.</summary>
+    public bool Away(Vector3 at)
+    {
+        if (_cutting is not { } c || at.Y < _cut - 0.1f) return false;
+        float x = at.X - c.Node.Position.X - c.MaskAt.X, z = at.Z - c.Node.Position.Z - c.MaskAt.Y;
+        return x > -0.5f && z > -0.5f && x < c.MaskSize.X + 0.5f && z < c.MaskSize.Y + 0.5f;
+    }
+
     /// <summary>Nothing is cut.</summary>
     private void Whole()
     {
