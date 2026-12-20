@@ -38,6 +38,16 @@ void fragment() {
 			if (open * 0.95 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
 		}
 	}
+	// the insides of the other buildings in front of you, near you, go as their walls do (tools/borrow.py, D73)
+	else if (!IN_SHADOW_PASS && cut_room.w > 0.5 && p.y > cut_room.x) {
+		vec3 nb = p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		float side = dot(nb, cut_view.xyz);
+		if (side < 0.0) {
+			float open = 1.0 - smoothstep(11.0, 14.0, length(nb - cut_view.xyz * side));
+			ivec2 px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (open * 0.999 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
+		}
+	}
 	vec3 c = painted ? COLOR.rgb : colour;
 	vec2 m = UV;
 	if (finish == 1) {

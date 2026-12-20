@@ -177,6 +177,16 @@ HOUSE_CUT = """
 			ivec2 in_px = ivec2(FRAGCOORD.xy) & ivec2(1);
 			if (in_open * 0.95 > float(in_px.x * 2 + (in_px.x ^ in_px.y)) * 0.25) discard;
 		}
+	}
+	// while you're indoors, the other buildings between the camera and you stand no higher than your storey, in a patch round you (D73)
+	if (!in_me && !IN_SHADOW_PASS && cut_room.w > 0.5 && in_p.y > cut_room.x) {
+		vec3 nb = in_p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		float nb_side = dot(nb, cut_view.xyz);
+		if (nb_side < 0.0) {
+			float nb_open = 1.0 - smoothstep(11.0, 14.0, length(nb - cut_view.xyz * nb_side));
+			ivec2 nb_px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (nb_open * 0.999 > float(nb_px.x * 2 + (nb_px.x ^ nb_px.y)) * 0.25) discard;
+		}
 	}"""
 HOUSE_EDGE = """
 	if (!FRONT_FACING) { ALBEDO = vec3(0.0); SPECULAR = 0.0; ROUGHNESS = 1.0; EMISSION = vec3(0.0085, 0.0095, 0.0100); }

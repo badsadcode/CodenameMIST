@@ -119,7 +119,7 @@ public sealed partial class Rooms : Node3D
     private double _scan;
     private float _cut, _floor;
     private bool _low;
-    private Vector3 _focus, _view;
+    private Vector3 _focus, _view, _look3;
     private Inside? _cutting;
     private int _from;      // counts jumps across the map: what was asked for before one is thrown away
 
@@ -196,7 +196,7 @@ public sealed partial class Rooms : Node3D
                 eye.Indoors(c.Mask, at);
                 RenderingServer.GlobalShaderParameterSet("cut_room", new Vector4(_cut, floor, look.Walls == 0 ? 1 : 0, 1));
                 (_floor, _low, _focus) = (floor, look.Walls == 0 && Here == c, you.GlobalPosition);
-                _view = (-eye.Camera.Basis.Z with { Y = 0 }).Normalized();
+                _view = (-eye.Camera.Basis.Z with { Y = 0 }).Normalized(); _look3 = -eye.Camera.Basis.Z;
             }
         }
         else eye.Indoors(null, Vector4.Zero);
@@ -219,6 +219,13 @@ public sealed partial class Rooms : Node3D
     public bool Away(Vector3 at)
     {
         if (_cutting is not { } c) return false;
+        // the other buildings in front of you, near you (the same as in the building shader, tools/borrow.py)
+        if (Here != null && at.Y > _cut)
+        {
+            var d = at - _focus - Vector3.Up;
+            float side = d.Dot(_look3);
+            if (side < 0 && (d - _look3 * side).Length() < 12) return true;
+        }
         bool low = _low && at.Y - _floor > 0.5f && ((at - _focus) with { Y = 0 }).Dot(_view) < -0.15f;
         if (at.Y < _cut - 0.1f && !low) return false;
         float x = at.X - c.Node.Position.X - c.MaskAt.X, z = at.Z - c.Node.Position.Z - c.MaskAt.Y;

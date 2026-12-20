@@ -211,6 +211,11 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   nearer the camera than you are is cut 45 cm above the floor; those beside and behind you stand whole. Furniture is never cut
   (before, the open circle sliced a wardrobe as it sliced a wall). Doors stay, and windows stay as a faint pane, every fourth pixel,
   so you know where they are and still see through. The old circle that opens round you is in the look menu.
+- **D73, 20 Dec 2026. Indoors, the other buildings in front of you are cut to your storey near you** (Tom chose this of three, after
+  playing in a dense part of Warsaw: inside, surrounded by other houses, he saw nothing). In a patch of about 12 m round you, what
+  stands between the camera and you higher than your storey is left out, walls and their rooms alike, with a dotted edge. Only
+  while you're indoors; outside, D10 stands and nothing is cut. Shadows stay whole. The green outlines count that part as gone.
+  Furniture and doors are never cut or faded on your storey, and they hide what's behind them (they are solid to sight already).
 
 ## Open
 
