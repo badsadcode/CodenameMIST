@@ -34,7 +34,7 @@ public sealed class Look
     public int Lines;
     /// <summary>0: mist is weather, it comes and goes; 1: never; 2: now. <see cref="Haze"/> is how thick it gets.</summary>
     public int Mist;
-    /// <summary>Walls between the camera and you indoors: 0 they open round you, 1 they stand low.</summary>
+    /// <summary>Walls between the camera and you indoors: 0 they stand low, as in Project Zomboid, 1 they open round you.</summary>
     public int Walls;
     /// <summary>Eyes in the dark (Tom isn't sure about them): 0 off, 1 on.</summary>
     public int Eyes;
@@ -112,7 +112,7 @@ public sealed partial class LookMenu : PanelContainer
         Choice("The air", Array.ConvertAll(Mood.All, m => m.Name), _look.Air, i => _look.Air = i);
         Choice("Camera turns", new[] { "90°", "45°", "Freely" }, _look.Turning, i => _look.Turning = i);
         if (_look.Style == 0) Choice("Picture height, pixels", Array.ConvertAll(Heights, h => h.ToString("0")), Array.IndexOf(Heights, _look.Pixels), i => _look.Pixels = Heights[i]);
-        Choice("Walls indoors", new[] { "Open round you", "Low" }, _look.Walls, i => _look.Walls = i);
+        Choice("Walls indoors", new[] { "Low in front of you", "Open round you" }, _look.Walls, i => _look.Walls = i);
         Choice("Mist", new[] { "Now and then", "Never", "Now" }, _look.Mist, i => _look.Mist = i);
         Choice("Eyes in the dark", new[] { "Off", "On" }, _look.Eyes, i => _look.Eyes = i);
         Choice("Roads (a test; loads again)", new[] { "New", "Old" }, _look.Roads, i => _look.Roads = i);

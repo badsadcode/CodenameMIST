@@ -230,7 +230,7 @@ public partial class Main
                 GD.Print($"[Rooms] {r.Kind}: {(_rooms.Room?.Id == r.Id ? "right room" : $"but the game says {_rooms.Room?.Id}")}, floor off by {(_you.GlobalPosition.Y - r.Floor) * 100:F0} cm");
                 await Picture(folder, "05_" + r.Kind);
                 if (r.Kind is not ("living" or "bathroom")) continue;
-                _look.Walls = 1; await Tick(5); await Picture(folder, $"05_{r.Kind}_low");
+                _look.Walls = 1; await Tick(5); await Picture(folder, $"05_{r.Kind}_open");
                 _look.Walls = 0; _look.Style = 1; await Tick(10); await Picture(folder, $"05_{r.Kind}_high"); _look.Style = 0;
             }
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);

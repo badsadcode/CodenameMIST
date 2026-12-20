@@ -2,11 +2,13 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
 // The insides of buildings (Rooms.cs). Everything above the storey the player is on is left out; walls between the camera
-// and the player open, as leaves do outside, or stand low, as the player likes. The cut edges of walls are dark.
+// and the player stand low (or open round you, as leaves do outside, if the player likes); furniture stays whole. The cut edges of
+// walls are dark.
 // Shadows keep the whole building, so rooms stay as dark as rooms are.
 
 uniform vec3 colour = vec3(0.6);      // linear
-uniform bool painted = false;         // furniture models carry their colours in their corners
+uniform bool painted = false;         // furniture models carry their colours in their corners; they are never cut low
+uniform bool kept = false;            // glass and doors: they aren't cut low either, so that you know where windows and doors are
 uniform float strength = 1.0;         // alpha, for glass (GLASS below)
 uniform float rough = 0.9;
 uniform float metal = 0.0;
@@ -25,10 +27,10 @@ void fragment() {
 	vec3 p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (!IN_SHADOW_PASS && cut_y < 100000.0) {
 		if (p.y > cut_y) discard;
-		float above = p.y - cut_room.y;
+		float above = painted || kept ? -1.0 : p.y - cut_room.y;
 		vec3 to = p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
 		if (cut_room.z > 0.5) {
-			if (above > 1.1 && dot(to.xz, normalize(cut_view.xz)) < 0.6) discard;
+			if (above > 0.45 && dot(to.xz, normalize(cut_view.xz)) < -0.15) discard;      // only what stands between the camera and you
 		} else if (above > 0.8) {
 			float side = dot(to, cut_view.xyz);
 			float open = side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(to - cut_view.xyz * side)) : 0.0;

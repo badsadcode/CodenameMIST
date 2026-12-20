@@ -34,7 +34,7 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
 - **D16, 18 Dec 2026. Blocks of flats open first** (`Rooms.Open`: prl_block, apartments), to see whether it feels right from
   above. Tecton's other kinds (tenements, houses, offices, shops, schools, churches...) wait there for a word each.
 - **D17, 18 Dec 2026. Indoors** the floors above you go, from the roof down, and come back when you leave. Walls between the
-  camera and you open round you like leaves do; the look menu has low walls instead. Shadows keep the whole building, so rooms
+  camera and you open round you like leaves do; the look menu has low walls instead. (Low is the usual since D72.) Shadows keep the whole building, so rooms
   are dark, and your light stays in your room.
 - **D19, 19 Dec 2026. You're inside only if you came in through a street door.** The outline isn't enough: a ground floor can be
   set back under it, and the pavement there let the figure walk through the wall.
@@ -207,6 +207,10 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   - **How:** those outlined are also drawn, on a render layer of their own, into a second small picture without light or shadows, and
     the enlarging shader draws a line just outside them. 0.1 to 0.2 ms a frame, nothing when nobody is outlined.
   - **Not yet:** trees and the walls inside buildings hide nobody here; the floors above you, which aren't drawn, don't either.
+- **D72, 20 Dec 2026. Indoors, the walls in front of you stand low, as in Project Zomboid** (Tom). Every wall on your storey that is
+  nearer the camera than you are is cut 45 cm above the floor; those beside and behind you stand whole. Furniture is never cut
+  (before, the open circle sliced a wardrobe as it sliced a wall). Doors stay, and windows stay as a faint pane, every fourth pixel,
+  so you know where they are and still see through. The old circle that opens round you is in the look menu.
 
 ## Open
 

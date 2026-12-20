@@ -117,7 +117,9 @@ public sealed partial class Rooms : Node3D
     private Shader _solid = null!, _glass = null!;
     private ShaderMaterial _facade = null!, _painted = null!;
     private double _scan;
-    private float _cut;
+    private float _cut, _floor;
+    private bool _low;
+    private Vector3 _focus, _view;
     private Inside? _cutting;
     private int _from;      // counts jumps across the map: what was asked for before one is thrown away
 
@@ -192,7 +194,9 @@ public sealed partial class Rooms : Node3D
                 _facade.SetShaderParameter("inside_mask", c.Mask);
                 _facade.SetShaderParameter("inside_frame", at);
                 eye.Indoors(c.Mask, at);
-                RenderingServer.GlobalShaderParameterSet("cut_room", new Vector4(_cut, floor, look.Walls, 1));
+                RenderingServer.GlobalShaderParameterSet("cut_room", new Vector4(_cut, floor, look.Walls == 0 ? 1 : 0, 1));
+                (_floor, _low, _focus) = (floor, look.Walls == 0 && Here == c, you.GlobalPosition);
+                _view = (-eye.Camera.Basis.Z with { Y = 0 }).Normalized();
             }
         }
         else eye.Indoors(null, Vector4.Zero);
@@ -210,10 +214,13 @@ public sealed partial class Rooms : Node3D
         Doors(you);
     }
 
-    /// <summary>A spot on the part of your building that isn't drawn now: the floors above you.</summary>
+    /// <summary>A spot on the part of your building that isn't drawn now: the floors above you, and the walls in front of you where they
+    /// stand low (the same rule as Air/room.gdshader).</summary>
     public bool Away(Vector3 at)
     {
-        if (_cutting is not { } c || at.Y < _cut - 0.1f) return false;
+        if (_cutting is not { } c) return false;
+        bool low = _low && at.Y - _floor > 0.5f && ((at - _focus) with { Y = 0 }).Dot(_view) < -0.15f;
+        if (at.Y < _cut - 0.1f && !low) return false;
         float x = at.X - c.Node.Position.X - c.MaskAt.X, z = at.Z - c.Node.Position.Z - c.MaskAt.Y;
         return x > -0.5f && z > -0.5f && x < c.MaskSize.X + 0.5f && z < c.MaskSize.Y + 0.5f;
     }
@@ -438,6 +445,7 @@ public sealed partial class Rooms : Node3D
         string key = $"{role} {d.Color}";
         if (_materials.TryGetValue(key, out var have)) return have;
         var mat = new ShaderMaterial { Shader = d.Alpha < 0.99f ? _glass : _solid };
+        if (role is "glass" or "glass_block" or "balcony_door" or "door" or "door_leaf" or "shopfront") mat.SetShaderParameter("kept", true);
         mat.SetShaderParameter("colour", new Vector3(d.Color.X, d.Color.Y, d.Color.Z));
         mat.SetShaderParameter("strength", d.Alpha); mat.SetShaderParameter("rough", d.Roughness); mat.SetShaderParameter("metal", d.Metallic);
         mat.SetShaderParameter("finish", role is "parquet" ? 1 : role.Contains("tile") || role is "terrazzo" ? 2 : 0);

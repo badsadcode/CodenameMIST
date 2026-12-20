@@ -160,10 +160,17 @@ HOUSE_CUT = """
 	}
 	if (in_me && !IN_SHADOW_PASS) {
 		if (in_p.y > cut_room.x) discard;
-		float in_above = in_p.y - cut_room.y;
+		// glass and doors stay when the walls stand low, so that you know where windows and doors are
+		bool in_kept = abs(COLOR.a - 0.51) < 0.02 || abs(COLOR.a - 0.84) < 0.02;      // glass, balcony doors, doors
+		float in_above = in_kept && cut_room.z > 0.5 ? -1.0 : in_p.y - cut_room.y;
+		// where the wall stands low, its windows are a faint pane you see through: one pixel in four
+		if (in_kept && cut_room.z > 0.5 && abs(COLOR.a - 0.51) < 0.02 && in_p.y - cut_room.y > 0.45 && dot((in_p - cut_focus.xyz).xz, normalize(cut_view.xz)) < -0.15) {
+			ivec2 in_px = ivec2(FRAGCOORD.xy) & ivec2(1);
+			if (in_px.x + in_px.y != 0) discard;
+		}
 		vec3 in_to = in_p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
 		if (cut_room.z > 0.5) {
-			if (in_above > 1.1 && dot(in_to.xz, normalize(cut_view.xz)) < 0.6) discard;
+			if (in_above > 0.45 && dot(in_to.xz, normalize(cut_view.xz)) < -0.15) discard;
 		} else if (in_above > 0.8) {
 			float in_side = dot(in_to, cut_view.xyz);
 			float in_open = in_side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(in_to - cut_view.xyz * in_side)) : 0.0;
