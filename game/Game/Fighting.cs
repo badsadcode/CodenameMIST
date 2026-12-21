@@ -40,7 +40,7 @@ public partial class Main
         float slow = 1 / (arm.Speed * (arm == Boot ? MathF.Sqrt(_stash.You.Legs) : 1) * _stash.You.Quick * _stash.You.Can.Pace(arm.Of));
         if (_feels) _stash.You.Swung(arm.Tires, arm.Of);
         _swing = (arm, length * slow * 0.9, length * slow * 0.5, false);
-        _you.Busy = true;
+        _you.Busy = true; _sounds.Swing();
     }
 
     private void Fight(double delta)
@@ -54,6 +54,7 @@ public partial class Main
             var hit = _horde.InFront(s.With.Reach).Where(i => (s.With == Boot) == (i.Now == Infected.State.Down)).Take(Rules.Several.On ? s.With.Most : 1).ToList();
             foreach (var i in hit)
             {
+                _sounds.Landed(i.GlobalPosition, s.With.Id, hands, s.With.Of is Skill.Blades or Skill.Axes);
                 var can = _stash.You.Can;
                 can.Learn(s.With.Of, hands ? 1.5f : 3); can.Learn(Skill.Strength, 0.6f); can.Learn(Skill.Fitness, 0.3f);
                 if (i.Take(s.With.Damage * _stash.You.Might * can.Damage(s.With.Of), _you!.GlobalPosition, hands ? 4.2f : 2.6f, s.With.Stagger, _luck.NextDouble() < (hands ? Rules.ShoveFalls : Rules.BlowFalls) + 0.01f * can.Level(s.With.Of))) { _stash.You.Kills++; can.Learn(s.With.Of, 5); if (i.WasYou) _horde.Report(i, down: true); else _stash.Kill(i.Key); }
@@ -73,7 +74,9 @@ public partial class Main
         if (_you!.Down || _you.Climbing) return;
         StopUsing();
         bool behind = _you.Facing.Dot(((by.GlobalPosition - _you.GlobalPosition) with { Y = 0 }).Normalized()) < -0.3f;
+        int wounds = _stash.You.Wounds.Count;
         if (_stash.You.Struck(_luck, behind, Mathf.Lerp(Rules.HitLeast, Rules.HitMost, _luck.NextSingle())) is { Length: > 0 } wound) Tell(wound);
+        _sounds.Struck(_stash.You.Wounds.Count > wounds && _stash.You.Wounds[^1].At == Part.Head);
         _signs.Flash();
         if (_swing == null) _you.WithHands("HitTorsoFront");
     }

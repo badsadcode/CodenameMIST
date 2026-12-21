@@ -44,6 +44,10 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   (`--cost`: alone). Other tests see everything, except `--shots` and `--opens`.
 - `Openings.cs`: buildings that hide you open as a whole (building.gdshader in `tools/borrow.py`, `Air/room.gdshader`).
   Check: `-- --opens=<folder>`, also with `--at=52.2222,21.0163`.
+- `Sounds.cs` (what is heard, where from, behind what), `SoundMaker.cs` (every sound made in code). A recording in `game/Sounds/` (not in
+  git) with the same name takes over: `docs/SOUND_SPEC.md`. Check: `-- --sounds=<folder>` (also writes each made sound as a file). Tests are mute.
+  New recordings in `Inbox/Sounds`: `python tools/cut_sounds.py`.
+- `Plots.cs`: level ground under and round buildings. Check: `-- --plots=<folder>` (`--before`: without it).
 - `Wounds.cs` (half of `Body`: wounds, bandages, the illness), `WoundsPanel.cs` (half of `PackScreen`: H). Those before you who rise
   are `Infected` with a `gone/` key; the stash's `Gone` says whether they lie, walk or are down for good. Check: `-- --wounds=<folder>`.
 - Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.

@@ -145,6 +145,10 @@ public static class Rules
     public static readonly Rule Remembers = Number("remember_seconds", 14, 0, 3600, "How long they keep following after they lose sight of you.");
     public static readonly Rule HoldOn = Number("hold_you_back", 0.25f, 0, 1, "The share of your pace each one within arm's length takes away.");
 
+    private static readonly bool _hearing = Group("hearing", "What your figure hears (how loud it is altogether is in the look menu)");
+    public static readonly Rule HearThem = Number("hear_infected_from", 32, 0, 100, "How many metres off you hear the infected. Walls make them dull.");
+    public static readonly Rule FarSounds = Number("far_sounds_minutes", 4, 0, 1000, "Something is heard far off about every so many minutes (0: never).");
+
     private static readonly bool _seeing = Group("seeing", "What your figure sees and remembers, and the green outlines of those it sees but a building hides from you");
     public static readonly Rule Outlined = YesNo("outlines", true, "Whether there are outlines. Without them a building in the way can hide the infected, and you.");
     public static readonly Rule SeeDark = Number("see_in_the_dark", 10, 0, 100, "How many metres off your figure makes somebody out by moonlight.");

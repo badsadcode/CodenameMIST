@@ -24,6 +24,8 @@ namespace Mist;
 /// --needs=folder (hunger, thirst, eating, and the end),
 /// --water=folder (taps, boiling, a riverbank, a well),
 /// --infected=folder (what they notice, how they follow, fighting; with --crowd: what a crowd costs),
+/// --sounds=folder (every made sound as a file, and what is heard where; tests are silent),
+/// --plots=folder (does the ground come up through a floor or before a door; --before: as it was),
 /// --rules=folder (the settings file),
 /// --wounds=folder (wounds, bandages, infection, getting up again),
 /// --state=folder (breath, sleep, load, fear, cold and wet),
@@ -65,6 +67,7 @@ public partial class Main : Node
     private Outlines _outlines = null!;
     private Sight _sight = null!;
     private Openings _openings = null!;
+    private Sounds _sounds = null!;
     private SkillsScreen _skills = null!;
     private PersonScreen _person = null!;
     private (double X, double Z) _start;
@@ -81,7 +84,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "outline", "sight", "opens", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "outline", "sight", "opens", "sounds", "plots", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         if (_args.ContainsKey("old")) _look.Roads = 1;
         NewRoads.On = _look.Roads == 0;
@@ -139,7 +142,9 @@ public partial class Main : Node
         _openings = new Openings(_you, _rooms, _eye, _world);
         // tests of other things need to see everything
         _sight = new Sight(_you, _horde, _rooms, _night, _eye, _tests + "seen.bin") { Off = _scripted && !_args.ContainsKey("sight") && !_args.ContainsKey("opens") && !_args.ContainsKey("shots") };
-        foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
+        _sounds = new Sounds(_you, _horde, _rooms, _night, _eye, _world, _look, () => _stash.You) { Mute = _scripted };
+        _eye.World.AudioListenerEnable3D = true;
+        foreach (var n in new Node[] { _sounds, _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + Vector3.Forward * 5;
@@ -156,7 +161,7 @@ public partial class Main : Node
         _words.MoveChild(_map, -1);
         _person = new PersonScreen(Begin, _scripted ? 11 : null);
         _words.AddChild(_person);
-        if (_stash.You.Who is { } who) _you.Wear(Person.Look(who.Seed));
+        if (_stash.You.Who is { } who) { var look = Person.Look(who.Seed); _you.Wear(look); _sounds.Be(look.Body == "woman"); }
         if (_args.TryGetValue("shots", out var folder)) _ = Shots(folder);
         else if (_args.TryGetValue("fences", out folder)) _ = Fences(folder);
         else if (_args.TryGetValue("atlas", out folder)) _ = MapTest(folder);
@@ -170,6 +175,8 @@ public partial class Main : Node
         else if (_args.TryGetValue("outline", out folder)) _ = OutlineTest(folder);
         else if (_args.TryGetValue("sight", out folder)) _ = SightTest(folder);
         else if (_args.TryGetValue("opens", out folder)) _ = OpeningsTest(folder);
+        else if (_args.TryGetValue("sounds", out folder)) _ = SoundsTest(folder);
+        else if (_args.TryGetValue("plots", out folder)) _ = PlotsTest(folder);
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
@@ -204,7 +211,7 @@ public partial class Main : Node
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
-        _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump(); _openings.Jump();
+        _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump(); _openings.Jump(); _sounds.Jump();
         _streets = false; _waited = 0; _patience = 1.5; _whereIn = 0; _tellAt = 20;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
@@ -221,7 +228,7 @@ public partial class Main : Node
     private void OnShift(double dx, double dz)
     {
         var by = new Vector3((float)dx, 0, (float)dz);
-        _you!.Position -= by; _you.LookAtPoint -= by; _eye.Shift(by); _night.Shift(by); _horde.Shift(by);
+        _you!.Position -= by; _you.LookAtPoint -= by; _eye.Shift(by); _night.Shift(by); _horde.Shift(by); _sounds.Shift(by);
     }
 
     /// <summary>The nearest dry spot to the place asked for that isn't inside a building.</summary>
@@ -286,6 +293,14 @@ public partial class Main : Node
             verb == "use" && d.Id != "painkillers" ? 4 : 0, () => _pack.Reaches(from), () => _stash.Use(from, what, on), verb == "use" ? _stash.You.Can.Aid : 1);
     }
 
+    /// <summary>What your hands are doing, as the name of its sound.</summary>
+    private string? HandsSound() => _using is not { } u ? null : u.Clip switch
+    {
+        "Eat" => u.What is "crackers" or "wafer" or "rusks" or "kabanos" or "kabanos_rusks" or "kielbasa" or "onion" or "potatoes" or "cabbage" or "dried_mushrooms" or "prunes" or "placki" ? "eat_dry" : "eat_tin",
+        "Drink" => "drink", "FillBottle" => _waters.Now?.Tap != null ? "tap" : "fill_river", "StirPot" => "boil", "Read" => "page",
+        _ => u.Clip.StartsWith("Bandage") ? "bandage" : null,
+    };
+
     private void StopUsing()
     {
         if (_using == null) return;
@@ -319,7 +334,7 @@ public partial class Main : Node
         if (b.Dead && !_you.Down)
         {
             StopUsing(); _swing = null; _you.Busy = false; _pack.Hide(); if (_map.Visible) _map.Toggle();
-            _you.Fall();
+            _you.Fall(); _sounds.Fell();
             var (x, y, z) = WorldOrigin.ToWorld(_you.GlobalPosition);
             string where = _world.WhereAmI(x, z);
             _signs.Over = where == "" ? "Somewhere in Poland" : char.ToUpperInvariant(where[0]) + where[1..];
@@ -385,7 +400,7 @@ public partial class Main : Node
     private void Begin(Person who)
     {
         _stash.Begin(who);
-        _you!.Wear(Person.Look(who.Seed));
+        var look = Person.Look(who.Seed); _you!.Wear(look); _sounds.Be(look.Body == "woman");
         Tell($"You are {who.FullName}.");
     }
 
@@ -466,16 +481,19 @@ public partial class Main : Node
         }
         switch (k.PhysicalKeycode)
         {
-            case Key.M: _pack.Hide(); _map.Toggle(); break;
-            case Key.I or Key.H: _pack.Show(null); break;
+            case Key.M: _pack.Hide(); _map.Toggle(); _sounds.Click(); break;
+            case Key.I or Key.H: _pack.Show(null); _sounds.Rustle(); break;
             case Key.G: Water(); break;
             case Key.Z: LieDown(); break;
-            case Key.K: _pack.Hide(); _skills.Visible = true; break;
-            case Key.R: _pack.Show(Reachable().FirstOrDefault()); break;
+            case Key.K: _pack.Hide(); _skills.Visible = true; _sounds.Click(); break;
+            case Key.R:
+                var spot = Reachable().FirstOrDefault();
+                if (spot != null && !_stash.Searched(spot)) _sounds.Search(spot.Furniture == "gone"); else _sounds.Rustle();
+                _pack.Show(spot); break;
             case Key.Space when _horde.InFront(Hands.Reach).Count > 0: Strike(shove: true); break;
             case Key.Space: _you.TryClimb(_you.Go.LengthSquared() > 0.1f ? _you.Go : _you.Facing); break;
             case Key.Tab: _menu.Toggle(); break;
-            case Key.F: _you.TorchOn = !_you.TorchOn; break;
+            case Key.F: _you.TorchOn = !_you.TorchOn; _sounds.Torch(); break;
             case Key.C: _you.Sneaking = !_you.Sneaking; break;
             case Key.Q: if (!_eye.Free) _eye.Turn(1, 0); break;
             case Key.E: if (!_eye.Free) _eye.Turn(-1, 0); break;
@@ -538,6 +556,8 @@ public partial class Main : Node
         _sight.Update(delta);
         _horde.Update(delta);
         _outlines.Update(delta, _asleep);
+        _sounds.Hands(HandsSound());
+        _sounds.Update(delta);
         Prompt();
         _you.Light(_look);
         _night.Update(_look, _world, _content, _you, _eye, dt);

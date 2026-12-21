@@ -1,11 +1,13 @@
 # Sounds: what we need
 
 Every sound has a name. Sage's generated version plays until there is a recording with that name; then the recording plays. So nothing
-waits for anything, and any sound can be swapped later. (Baltic Drive works the same way, D53.) Nothing here is in the game yet.
+waits for anything, and any sound can be swapped later. (Baltic Drive works the same way, D53.) The generated versions have been
+in the game since 21 December 2026, made by `game/Game/SoundMaker.cs`.
 
 ## How to deliver
 
 - **Where:** `Inbox/Sounds/`, named as below. Sage trims them, evens out the loudness and puts them in the game.
+  To hear one at once, put it straight into `game/Sounds/` (WAV, OGG or MP3) and start the game.
 - **Variants:** `infected_groan_1`, `infected_groan_2` ... The same sound three times in a row is what gives a game away, so several short takes
   are worth more than one perfect one.
 - **Format:** WAV if it's offered, else MP3. Best quality.
@@ -25,9 +27,9 @@ These change the game the most. The infected come first: they are only shown whe
 | `infected_notice_w` | 3 | 1-2 s | Hoarse woman suddenly gasps and growls, startled, rising, human and not a monster, close, dry, no echo |
 | `infected_chase` | 6 | 2-3 s | Hoarse man groaning with effort while stumbling forward, hungry, ragged breath, close, dry, no echo, no music |
 | `infected_chase_w` | 4 | 2-3 s | Hoarse woman groaning with effort while stumbling forward, hungry, ragged breath, close, dry, no echo |
-| `infected_attack` | 5 | about 1 s | Hoarse man lunges with a short raspy snarl and a snap of teeth, close, dry, no echo |
-| `infected_hurt` | 5 | under 1 s | Sick man grunts when hit in the chest, short, hoarse, no scream, close, dry |
-| `infected_die` | 4 | 1-2 s | Sick man's last long wheezing breath, fading out, close, dry, no echo |
+| `infected_attack` (and `_w`) | 5 | about 1 s | Hoarse man (woman) lunges with a short raspy snarl and a snap of teeth, close, dry, no echo |
+| `infected_hurt` (and `_w`) | 5 | under 1 s | Sick man (woman) grunts when hit in the chest, short, hoarse, no scream, close, dry |
+| `infected_die` (and `_w`) | 4 | 1-2 s | Sick man's (woman's) last long wheezing breath, fading out, close, dry, no echo |
 | `infected_shuffle` | 6 | 2 s | Slow dragging footsteps of worn shoes on pavement, one foot scraping, no voice, close, dry |
 | `you_hurt_m`, `you_hurt_f` | 4 each | under 1 s | Man (woman) grunts in pain through clenched teeth, short, restrained, close, dry, no echo |
 | `you_breath_m`, `you_breath_f` | 2 each | 10 s loop | Man (woman) out of breath after running, breathing heavily through the mouth, steady, close, dry, seamless loop |
@@ -51,6 +53,9 @@ These change the game the most. The infected come first: they are only shown whe
 | `far_dog`, `far_scream`, `far_metal` | 3 each | 3-5 s | Lonely dog barking far away at night (single human scream far away; metal gate slamming far away), quiet, outdoors, no music |
 | `crows` | 2 | 5 s | Three or four crows calling from bare trees, outdoors, no other birds, no music |
 
+Not needed yet: `door_open` (no door in the game opens or shuts) and `glass_break` (nothing breaks). `far_dog`, `far_scream` and `crows` are
+heard only once there are recordings of them; Sage's made-up ones would fool nobody.
+
 "Far" sounds are the exception to "dry": there the distance belongs in the recording.
 
 ## Sage makes
@@ -59,14 +64,14 @@ Steady and technical sounds, made in code, so they can change all the time witho
 
 - wind, stronger between high blocks and duller indoors; the hush when mist comes in
 - street lamps humming, and buzzing when they flicker
-- taps, dripping, boiling, rain later, the river's edge
+- taps, boiling, the river's edge; later dripping and rain
 - your heartbeat when you're frightened or badly hurt, and a ringing after a blow to the head
 - the torch's click, the backpack, buttons and warnings of the interface
 - a first, rough version of everything in Tom's lists
 
 And what makes them belong to the place:
 
-- somebody behind a wall sounds muffled, somebody behind you comes from behind
+- somebody behind a wall sounds muffled, and left on the screen is left in your ears
 - rooms, stairwells and the street each have their own echo
 - what you hear is what's there: a groan always belongs to somebody
 

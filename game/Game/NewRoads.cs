@@ -83,8 +83,14 @@ public static class NewRoads
         return p.Away[s] / 8.0;
     }
 
+    /// <summary>How far it is to our roads (m; far off: a lot).</summary>
+    public static float Gap(double x, double z) => (float)Away(x, z, out _, out _);
+
     /// <summary>On our roads, or right beside them.</summary>
     public static bool Here(double x, double z) => Away(x, z, out _, out _) < 1.5;
+
+    /// <summary>What one walks on there, for the ears; null: not on our roads.</summary>
+    public static string? Underfoot(double x, double z) => Away(x, z, out var kind, out _) > 0 ? null : kind switch { Is.Driven => "asphalt", Is.Walked => "paving", Is.Grass => "grass", _ => null };
 
     public static bool OnIt(double x, double z) => Away(x, z, out _, out _) <= 0;
 

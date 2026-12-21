@@ -37,6 +37,9 @@ public sealed partial class Horde : Node3D
     public IReadOnlyList<Infected> All => _all;
     /// <summary>Somebody's hand has landed.</summary>
     public event Action<Infected>? Hit;
+    /// <summary>One of them cries out, or falls ("attack", "hurt", "die", "fall").</summary>
+    public event Action<Infected, string>? Voice;
+    public void Tell(Infected i, string what) => Voice?.Invoke(i, what);
     /// <summary>How far off you are heard (m).</summary>
     public float Loudness { get; private set; }
 

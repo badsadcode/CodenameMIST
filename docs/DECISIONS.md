@@ -232,6 +232,23 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   "Open only from indoors" for the old way.
 - **D76, 21 Dec 2026. Indoors only the walls near you stand low** (8 m; before, all in front of you on the storey, D72), and furniture right
   in front of you is drawn with every other pixel, so that you're seen behind it. All other furniture stays solid.
+- **D77, 21 Dec 2026. Sound, from two sides** (Tom's idea): Sage makes every sound in code (`SoundMaker.cs`), Tom records or generates better
+  ones, and a recording with the same name takes over by itself (`game/Sounds/`, `docs/SOUND_SPEC.md`). Recordings stay out of git until we
+  know that their licence allows publishing the files.
+  - **You hear with your figure's ears.** Left on the screen is left. A wall or a floor in between takes away the brightness and half the
+    strength; fences don't. Stairwells, churches and bathrooms echo, each in its way.
+  - **What you hear is there.** A groan always belongs to somebody; that is what makes the dark (D74) fair. They are heard up to 32 m off
+    (setting `hearing`), at most six at a time.
+  - **Your steps are as loud to you as to them**, on asphalt, paving, grass, gravel, wood and tiles.
+  - **Your body** is heard too: out of breath, and the heart when frightened or badly hurt.
+  - **Not made up:** barking, a scream far off, crows. They wait for recordings. Doors and breaking glass wait until doors and glass do something.
+  - **Tests are silent**; the sound test measures a recording of what would have come out.
+- **D78, 21 Dec 2026. Buildings stand on level plots** (Tom was shut in: a slope came up through the floor of a backroom and blocked the
+  door). Tecton sets a floor on the highest corner of the outline; between the corners the land could be higher. Now the ground is lowered
+  under a building to just below its floor, and for 2.5 m round it to its highest corner; further out it rises again (`Plots.cs`). Roads keep
+  their height, courtyards are outdoors. `--plots` looks for the biggest humps round six places and measures them.
+- **D79, 21 Dec 2026. Tom's first recordings are in** (ElevenLabs): the infected, your voice, blows. `tools/cut_sounds.py` cuts and
+  levels them. Until there are takes of infected women attacking, hurt and dying, his are used, a sixth higher.
 
 ## Open
 

@@ -12,6 +12,10 @@ lib/Roadworks/
 # The street lines of the whole country (tools/read_osm.py, tools/pack_roads)
 /map/
 
+# Recordings, until we know their licence allows publishing the files (docs/SOUND_SPEC.md)
+game/Sounds/*
+!game/Sounds/.gdignore
+
 # What Tom drops in for us; what is used is copied into game/ with its credit
 Inbox/
 

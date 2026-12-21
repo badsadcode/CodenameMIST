@@ -13,14 +13,14 @@
        never changed from here. For this first test only; the plan is a library both games share. -->
   <ItemGroup>
     <Compile Include="$(Baltic)/Core/Hash.cs;$(Baltic)/Core/Log.cs;$(Baltic)/Core/Projection.cs;$(Baltic)/Core/Lang.cs;$(Baltic)/Core/WorldClock.cs" LinkBase="Baltic/Core" />
-    <Compile Include="$(Baltic)/Map/*.cs" Exclude="$(Baltic)/Map/MapMesher.cs;$(Baltic)/Map/MapWorld.cs" LinkBase="Baltic/Map" />
+    <Compile Include="$(Baltic)/Map/*.cs" Exclude="$(Baltic)/Map/MapMesher.cs;$(Baltic)/Map/MapWorld.cs;$(Baltic)/Map/BadBuildingAdapter.cs" LinkBase="Baltic/Map" />
     <Compile Include="$(Baltic)/World/*.cs" Exclude="$(Baltic)/World/Interiors.cs;$(Baltic)/World/Dropped.cs;$(Baltic)/World/FurnitureCatalog.cs;$(Baltic)/World/MapContentStreamer.cs" LinkBase="Baltic/World" />
     <Compile Include="$(Baltic)/Trees/*.cs" Exclude="$(Baltic)/Trees/TreePlacement.cs" LinkBase="Baltic/Trees" />
     <Compile Include="$(Baltic)/UI/MapVectors.cs;$(Baltic)/UI/ItemIcons.cs" LinkBase="Baltic/UI" />
     <Compile Include="$(Baltic)/Items/Items.cs;$(Baltic)/Items/Freshness.cs;$(Baltic)/Items/Evolved.cs" LinkBase="Baltic/Items" />
     <Compile Include="$(Baltic)/OnFoot/CharacterRig.cs;$(Baltic)/OnFoot/PlayerLook.cs" LinkBase="Baltic/OnFoot" />
     <Compile Include="$(Baltic)/Power/Wells.cs" LinkBase="Baltic/Power" />
-    <!-- The four files the new roads have to get a word in, copied with our changes by tools/borrow.py -->
+    <!-- The five files the new roads and the levelled plots have to get a word in, copied with our changes by tools/borrow.py -->
     <Compile Include="../lib/Baltic/*.cs" LinkBase="Baltic/Changed" />
   </ItemGroup>
   <ItemGroup>

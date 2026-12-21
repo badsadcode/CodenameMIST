@@ -94,9 +94,15 @@ CODE = {
         ("            dirt = MathF.Max(dirt, loose", "            if (!ours) dirt = MathF.Max(dirt, loose"),
         ("            if (depress > 0f) h -=", "            if (depress > 0f && !ours) h -="),
         ("        // a stream's channel (D148), after the roads", "        if (!_bare) " + NEW + ".Ground(Ox + lx, Oz + lz, depress, ref h, ref dirt);\n        // a stream's channel (D148), after the roads"),
+        # and a building's plot is level (Plots.cs)
+        ("        // a stream's channel (D148), after the roads: their", "        if (!_bare) h = Mist.Plots.Ground(this, lx, lz, h, edge);\n        // a stream's channel (D148), after the roads: their"),
         # the ground our roads are built on: as it is before they change it
         ("    public float Height(float lx, float lz, float depress, out float dirt)\n",
          "    public float Height(float lx, float lz, float depress, out float dirt) => Height(lx, lz, depress, out dirt, false);\n\n    public float Bare(float lx, float lz) => Height(lx, lz, 0, out _, true);\n\n    private float Height(float lx, float lz, float depress, out float dirt, bool _bare)\n"),
+    ],
+    # the floor is set by the land as it is, not by the plot levelled for it
+    "Map/BadBuildingAdapter.cs": [
+        ("float g = ctx.Height(px, pz, 0f, out _), w", "float g = ctx.Bare(px, pz), w"),
     ],
     "World/MapContentStreamer.cs": [
         ("        if (!geo.Buildings.Empty) node", "        if (" + NEW + ".Lawns(key) is { } lawns) node.AddChild(new MeshInstance3D { Mesh = lawns, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });\n        if (!geo.Buildings.Empty) node"),

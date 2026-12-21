@@ -55,6 +55,9 @@ public sealed partial class Infected : CharacterBody3D
     public int WasSeed;
 
     public Vector3 Facing => -GlobalBasis.Z;
+    public bool Woman { get; private set; }
+    /// <summary>How high its voice is (1: as anybody's).</summary>
+    public float Throat => 0.88f + _seed % 25 / 100f;
 
     public override void _Ready()
     {
@@ -64,6 +67,7 @@ public sealed partial class Infected : CharacterBody3D
         AddChild(_smooth); _smooth.AddChild(_model);
         var look = Clothes(_seed);
         if (WasYou) { string skin = look.Skin; look = Person.Look(WasSeed); look.Skin = skin; }
+        Woman = look.Body == "woman";
         var (_, tree) = look.Build(_model);
         _player = _model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
         if (tree != null) { tree.Active = false; tree.QueueFree(); }       // the clips played straight cost far less than the blending
@@ -240,7 +244,7 @@ public sealed partial class Infected : CharacterBody3D
         {
             string clip = _dice.Next(2) == 0 ? "PunchLeftHigh" : "PunchRightHigh";
             _strike = Length(clip) / 0.8; _hold = _strike * 0.5; _struck = false; _cool = _strike + 0.5 + _dice.NextDouble() * 0.5;
-            Play(clip, 0.8f, 0.15f, true);
+            Play(clip, 0.8f, 0.15f, true); _horde.Tell(this, "attack");
         }
         else
         {
@@ -298,15 +302,17 @@ public sealed partial class Infected : CharacterBody3D
         if (Health <= 0)
         {
             Now = State.Dead; CollisionLayer = 0;
+            _horde.Tell(this, "die"); if (!lying) _horde.Tell(this, "fall");
             if (!lying) Play(Facing.Dot(away) < 0 ? "DeathBackward" : "DeathForward", 1, 0.1f, true);
             return true;
         }
+        if (damage > 0) _horde.Tell(this, "hurt");
         if (lying) { _down = Math.Max(_down, 1.2); return false; }
         if (floor || Now == State.Down)
         {
             Now = State.Down; _rising = false; _down = 2.6 + _dice.NextDouble() * 1.4;
             if (away != Vector3.Zero) Rotation = new Vector3(0, MathF.Atan2(away.X, away.Z), 0);       // facing you, falling backwards
-            Play("DeathBackward", 1.2f, 0.1f, true);
+            Play("DeathBackward", 1.2f, 0.1f, true); _horde.Tell(this, "fall");
             return false;
         }
         _push = away * push; _reel = stagger; Now = State.Chase; _lost = Rules.Remembers;

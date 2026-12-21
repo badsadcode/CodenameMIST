@@ -25,7 +25,7 @@ public sealed class Look
 {
     public const string FilePath = "user://look.cfg";
     public int Air;
-    public float Pixels = 360, Darkness = 0.8f, Haze = 0.45f, Torch = 1f, Outline = 0.55f, Colours = 20, Saturation = 1f, Zoom = 18, Tilt = 52;
+    public float Pixels = 360, Darkness = 0.8f, Haze = 0.45f, Torch = 1f, Outline = 0.55f, Colours = 20, Saturation = 1f, Zoom = 18, Tilt = 52, Volume = 0.8f;
     /// <summary>0: the camera settles on quarter turns, 1: on eighths, 2: it turns freely.</summary>
     public int Turning;
     /// <summary>0: the small picture with hard pixels; 1: high fidelity, the whole window with everything turned up.</summary>
@@ -54,7 +54,7 @@ public sealed class Look
         l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines); l.Roads = (int)G("roads", l.Roads); l.Houses = (int)G("houses", l.Houses);
         l.Pixels = G("pixels", l.Pixels); l.Darkness = G("darkness", l.Darkness); l.Haze = G("mist", l.Haze); l.Torch = G("torch", l.Torch);
         l.Outline = G("outline", l.Outline); l.Colours = G("colours", l.Colours); l.Saturation = G("saturation", l.Saturation);
-        l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt);
+        l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt); l.Volume = G("volume", l.Volume);
         return l;
     }
 
@@ -66,7 +66,7 @@ public sealed class Look
         if (!Keep) return;
         var f = new ConfigFile();
         foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("roads", Roads), ("houses", Houses), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
-                     ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt) })
+                     ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt), ("volume", Volume) })
             f.SetValue("look", k, v);
         f.Save(FilePath);
     }
@@ -120,6 +120,7 @@ public sealed partial class LookMenu : PanelContainer
         Choice("Mist", new[] { "Now and then", "Never", "Now" }, _look.Mist, i => _look.Mist = i);
         Choice("Eyes in the dark", new[] { "Off", "On" }, _look.Eyes, i => _look.Eyes = i);
         Choice("Roads (a test; loads again)", new[] { "New", "Old" }, _look.Roads, i => _look.Roads = i);
+        Slide("Sound", 0, 1, 0.01f, _look.Volume, v => _look.Volume = v);
         Slide("Darkness", 0, 1, 0.01f, _look.Darkness, v => _look.Darkness = v);
         Slide("How thick mist gets", 0, 1, 0.01f, _look.Haze, v => _look.Haze = v);
         Slide("Torch", 0.2f, 2.5f, 0.05f, _look.Torch, v => _look.Torch = v);
