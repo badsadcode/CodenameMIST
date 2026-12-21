@@ -67,7 +67,7 @@ public sealed partial class Horde : Node3D
             if (_steps.Count > 90) _steps.RemoveAt(0);
         }
         // in the building you're in, only those on your floor
-        foreach (var i in _all) i.Visible = i.In == null || Rooms.Here != i.In || Rooms.StoreyAt(i.In, i.GlobalPosition.Y) == Rooms.Storey;
+        foreach (var i in _all) i.Visible = i.Shown > 0.02f && (i.In == null || Rooms.Here != i.In || Rooms.StoreyAt(i.In, i.GlobalPosition.Y) == Rooms.Storey);
         if ((_look -= dt) > 0) return;
         _look = 0.12;
         for (int k = _all.Count - 1; k >= 0; k--)

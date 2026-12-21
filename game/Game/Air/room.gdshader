@@ -16,6 +16,9 @@ uniform int finish = 0;               // 0 plain, 1 floorboards, 2 tiles
 instance uniform float cut_y = 1000000.0;      // scene height where this building ends; huge: not the one you're in
 global uniform vec4 cut_focus;
 global uniform vec4 cut_view;
+instance uniform vec2 open_at = vec2(0.0);       // where its ground floor lies, and where it is cut when it stands open
+global uniform sampler2D open_mask : filter_nearest, repeat_disable;
+global uniform vec4 open_frame;
 global uniform vec4 cut_room;         // x: where the building is cut, y: the floor you're on, z: 1 low walls
 
 float hash(vec2 p) {
@@ -29,8 +32,13 @@ void fragment() {
 		if (p.y > cut_y) discard;
 		float above = painted || kept ? -1.0 : p.y - cut_room.y;
 		vec3 to = p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
+		// a piece of furniture right in front of you: every other pixel of it, so that you're seen behind it
+		if (painted) {
+			float before = dot(to, cut_view.xyz);
+			if (before < -0.35 && length(to - cut_view.xyz * before) < 1.15 && ((int(FRAGCOORD.x) + int(FRAGCOORD.y)) & 1) == 0) discard;
+		}
 		if (cut_room.z > 0.5) {
-			if (above > 0.45 && dot(to.xz, normalize(cut_view.xz)) < -0.15) discard;      // only what stands between the camera and you
+			if (above > 0.45 && dot(to.xz, normalize(cut_view.xz)) < -0.15 && length(to.xz) < 8.0) discard;      // only what stands between the camera and you
 		} else if (above > 0.8) {
 			float side = dot(to, cut_view.xyz);
 			float open = side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(to - cut_view.xyz * side)) : 0.0;
@@ -38,15 +46,10 @@ void fragment() {
 			if (open * 0.95 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
 		}
 	}
-	// the insides of the other buildings in front of you, near you, go as their walls do (tools/borrow.py, D73)
-	else if (!IN_SHADOW_PASS && cut_room.w > 0.5 && p.y > cut_room.x) {
-		vec3 nb = p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
-		float side = dot(nb, cut_view.xyz);
-		if (side < 0.0) {
-			float open = 1.0 - smoothstep(11.0, 14.0, length(nb - cut_view.xyz * side));
-			ivec2 px = ivec2(FRAGCOORD.xy) & ivec2(1);
-			if (open * 0.999 > float(px.x * 2 + (px.x ^ px.y)) * 0.25) discard;
-		}
+	// a building that hides you stands open (Openings.cs, D75): its ground floor shows, with low walls
+	else if (!IN_SHADOW_PASS && open_frame.z > 0.0) {
+		vec2 at = (p.xz - open_frame.xy) * open_frame.zw;
+		if (at == clamp(at, 0.0, 1.0) && texture(open_mask, at).r > 0.5 && (p.y > open_at.y || !painted && !kept && p.y > open_at.x + 0.45)) discard;
 	}
 	vec3 c = painted ? COLOR.rgb : colour;
 	vec2 m = UV;

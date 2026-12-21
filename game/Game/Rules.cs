@@ -145,11 +145,18 @@ public static class Rules
     public static readonly Rule Remembers = Number("remember_seconds", 14, 0, 3600, "How long they keep following after they lose sight of you.");
     public static readonly Rule HoldOn = Number("hold_you_back", 0.25f, 0, 1, "The share of your pace each one within arm's length takes away.");
 
-    private static readonly bool _seeing = Group("seeing", "What your figure sees, and the green outlines of those it sees but a building hides from you");
+    private static readonly bool _seeing = Group("seeing", "What your figure sees and remembers, and the green outlines of those it sees but a building hides from you");
     public static readonly Rule Outlined = YesNo("outlines", true, "Whether there are outlines. Without them a building in the way can hide the infected, and you.");
     public static readonly Rule SeeDark = Number("see_in_the_dark", 10, 0, 100, "How many metres off your figure makes somebody out by moonlight.");
     public static readonly Rule SeeTorch = Number("see_by_torch", 24, 0, 100, "The same for somebody in the light of its torch.");
     public static readonly Rule SeeLamps = Number("see_under_lamps", 45, 0, 100, "The same for somebody under a burning street lamp. Thick mist halves all three.");
+
+    public static readonly Rule HideUnseen = YesNo("hide_what_you_cannot_see", true, "Whether places your figure has never seen are black, and nobody is shown where it isn't looking.");
+    public static readonly Rule Remember = YesNo("remember_places", true, "Whether places it has seen stay in the picture, dimmed. Somebody new remembers nothing.");
+    public static readonly Rule RememberedDim = Number("remembered_dimmed_by", 0.55f, 0, 1, "How much darker remembered places are (0: not at all, 1: black).");
+    public static readonly Rule SeePlaces = Number("see_places_outdoors", 45, 0, 64, "How many metres off your figure sees streets and houses by moonlight. Thick mist halves it.");
+    public static readonly Rule SeeDarkRooms = Number("see_in_dark_rooms", 3, 0, 64, "The same in a dark building, without the torch.");
+    public static readonly Rule SeeBehind = Number("notice_behind", 3, 0, 64, "How many metres behind it your figure notices what is there.");
 
     private static readonly bool _wounds = Group("wounds", "What their blows do to you");
     public static readonly Rule Skin = Number("break_the_skin", 0.7f, 0, 1, "How often a blow leaves a wound and not just a bruise (1: always).");

@@ -36,6 +36,8 @@ public sealed class Look
     public int Mist;
     /// <summary>Walls between the camera and you indoors: 0 they stand low, as in Project Zomboid, 1 they open round you.</summary>
     public int Walls;
+    /// <summary>Buildings that would hide you: 0 they open, 1 only while you're indoors.</summary>
+    public int Houses;
     /// <summary>Eyes in the dark (Tom isn't sure about them): 0 off, 1 on.</summary>
     public int Eyes;
     /// <summary>The test of Roadworks: 0 its roads, where we have them; 1 the old ones everywhere.</summary>
@@ -49,7 +51,7 @@ public sealed class Look
         var f = new ConfigFile();
         if (f.Load(FilePath) != Error.Ok) return l;
         float G(string k, float or) => f.GetValue("look", k, or).AsSingle();
-        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines); l.Roads = (int)G("roads", l.Roads);
+        l.Air = (int)G("air", l.Air); l.Turning = (int)G("turning", l.Turning); l.Mist = (int)G("mist_when", l.Mist); l.Eyes = (int)G("eyes", l.Eyes); l.Style = (int)G("style", l.Style); l.Walls = (int)G("walls", l.Walls); l.Lines = (int)G("lines", l.Lines); l.Roads = (int)G("roads", l.Roads); l.Houses = (int)G("houses", l.Houses);
         l.Pixels = G("pixels", l.Pixels); l.Darkness = G("darkness", l.Darkness); l.Haze = G("mist", l.Haze); l.Torch = G("torch", l.Torch);
         l.Outline = G("outline", l.Outline); l.Colours = G("colours", l.Colours); l.Saturation = G("saturation", l.Saturation);
         l.Zoom = G("zoom", l.Zoom); l.Tilt = G("tilt", l.Tilt);
@@ -63,7 +65,7 @@ public sealed class Look
     {
         if (!Keep) return;
         var f = new ConfigFile();
-        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("roads", Roads), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
+        foreach (var (k, v) in new (string, float)[] { ("air", Air), ("turning", Turning), ("mist_when", Mist), ("eyes", Eyes), ("style", Style), ("walls", Walls), ("lines", Lines), ("roads", Roads), ("houses", Houses), ("pixels", Pixels), ("darkness", Darkness), ("mist", Haze),
                      ("torch", Torch), ("outline", Outline), ("colours", Colours), ("saturation", Saturation), ("zoom", Zoom), ("tilt", Tilt) })
             f.SetValue("look", k, v);
         f.Save(FilePath);
@@ -74,6 +76,7 @@ public sealed class Look
         var d = new Look();
         (Air, Turning, Mist, Eyes, Roads, Style, Walls, Lines, Pixels, Darkness, Haze, Torch, Outline, Colours, Saturation, Zoom, Tilt)
             = (d.Air, d.Turning, d.Mist, d.Eyes, d.Roads, d.Style, d.Walls, d.Lines, d.Pixels, d.Darkness, d.Haze, d.Torch, d.Outline, d.Colours, d.Saturation, d.Zoom, d.Tilt);
+        Houses = d.Houses;
         Save();
     }
 }
@@ -113,6 +116,7 @@ public sealed partial class LookMenu : PanelContainer
         Choice("Camera turns", new[] { "90°", "45°", "Freely" }, _look.Turning, i => _look.Turning = i);
         if (_look.Style == 0) Choice("Picture height, pixels", Array.ConvertAll(Heights, h => h.ToString("0")), Array.IndexOf(Heights, _look.Pixels), i => _look.Pixels = Heights[i]);
         Choice("Walls indoors", new[] { "Low in front of you", "Open round you" }, _look.Walls, i => _look.Walls = i);
+        Choice("Buildings that hide you", new[] { "Open", "Open only from indoors" }, _look.Houses, i => _look.Houses = i);
         Choice("Mist", new[] { "Now and then", "Never", "Now" }, _look.Mist, i => _look.Mist = i);
         Choice("Eyes in the dark", new[] { "Off", "On" }, _look.Eyes, i => _look.Eyes = i);
         Choice("Roads (a test; loads again)", new[] { "New", "Old" }, _look.Roads, i => _look.Roads = i);

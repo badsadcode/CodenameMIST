@@ -40,6 +40,14 @@ cut_room={
 "type": "vec4",
 "value": Vector4(1000000, 0, 0, 0)
 }
+open_mask={
+"type": "sampler2D",
+"value": ""
+}
+open_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 cut_view={
 "type": "vec4",
 "value": Vector4(0, -1, 0, 0)

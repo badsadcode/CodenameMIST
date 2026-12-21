@@ -146,6 +146,8 @@ HOUSE = """
 uniform sampler2D inside_mask : filter_linear, repeat_disable;
 uniform vec4 inside_frame = vec4(0.0);      // the mask's corner (scene metres) and one over its size; zero: not inside
 global uniform vec4 cut_room;
+global uniform sampler2D open_mask : filter_nearest, repeat_disable;
+global uniform vec4 open_frame;
 """
 HOUSE_CUT = """
 	vec3 in_p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -164,13 +166,13 @@ HOUSE_CUT = """
 		bool in_kept = abs(COLOR.a - 0.51) < 0.02 || abs(COLOR.a - 0.84) < 0.02;      // glass, balcony doors, doors
 		float in_above = in_kept && cut_room.z > 0.5 ? -1.0 : in_p.y - cut_room.y;
 		// where the wall stands low, its windows are a faint pane you see through: one pixel in four
-		if (in_kept && cut_room.z > 0.5 && abs(COLOR.a - 0.51) < 0.02 && in_p.y - cut_room.y > 0.45 && dot((in_p - cut_focus.xyz).xz, normalize(cut_view.xz)) < -0.15) {
+		if (in_kept && cut_room.z > 0.5 && abs(COLOR.a - 0.51) < 0.02 && in_p.y - cut_room.y > 0.45 && dot((in_p - cut_focus.xyz).xz, normalize(cut_view.xz)) < -0.15 && distance(in_p.xz, cut_focus.xz) < 8.0) {
 			ivec2 in_px = ivec2(FRAGCOORD.xy) & ivec2(1);
 			if (in_px.x + in_px.y != 0) discard;
 		}
 		vec3 in_to = in_p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
 		if (cut_room.z > 0.5) {
-			if (in_above > 0.45 && dot(in_to.xz, normalize(cut_view.xz)) < -0.15) discard;
+			if (in_above > 0.45 && dot(in_to.xz, normalize(cut_view.xz)) < -0.15 && length(in_to.xz) < 8.0) discard;
 		} else if (in_above > 0.8) {
 			float in_side = dot(in_to, cut_view.xyz);
 			float in_open = in_side < -0.3 ? 1.0 - smoothstep(1.7, 3.0, length(in_to - cut_view.xyz * in_side)) : 0.0;
@@ -178,15 +180,19 @@ HOUSE_CUT = """
 			if (in_open * 0.95 > float(in_px.x * 2 + (in_px.x ^ in_px.y)) * 0.25) discard;
 		}
 	}
-	// while you're indoors, the other buildings between the camera and you stand no higher than your storey, in a patch round you (D73)
-	if (!in_me && !IN_SHADOW_PASS && cut_room.w > 0.5 && in_p.y > cut_room.x) {
-		vec3 nb = in_p - cut_focus.xyz - vec3(0.0, 1.0, 0.0);
-		float nb_side = dot(nb, cut_view.xyz);
-		if (nb_side < 0.0) {
-			float nb_open = 1.0 - smoothstep(11.0, 14.0, length(nb - cut_view.xyz * nb_side));
-			ivec2 nb_px = ivec2(FRAGCOORD.xy) & ivec2(1);
-			if (nb_open * 0.999 > float(nb_px.x * 2 + (nb_px.x ^ nb_px.y)) * 0.25) discard;
+	// a building that hides you stands open as a whole (Openings.cs, D75)
+	if (!in_me && !IN_SHADOW_PASS && open_frame.z > 0.0) {
+		// (from a little inside the wall: on the line between two houses it could be either's)
+		vec2 open_in = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xz * 0.45;
+		vec2 open_uv = (in_p.xz - open_in - open_frame.xy) * open_frame.zw;
+		float open_here = texture(open_mask, open_uv).r;
+		if (abs((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y) > 0.5) {      // a roof's edge goes with its roof
+			vec2 open_by = open_frame.zw * 0.4;
+			open_here = max(open_here, max(max(texture(open_mask, open_uv + vec2(open_by.x, 0.0)).r, texture(open_mask, open_uv - vec2(open_by.x, 0.0)).r),
+				max(texture(open_mask, open_uv + vec2(0.0, open_by.y)).r, texture(open_mask, open_uv - vec2(0.0, open_by.y)).r)));
 		}
+		ivec2 open_px = ivec2(FRAGCOORD.xy) & ivec2(1);
+		if (open_uv == clamp(open_uv, 0.0, 1.0) && open_here * 0.999 > float(open_px.x * 2 + (open_px.x ^ open_px.y)) * 0.25) discard;
 	}"""
 HOUSE_EDGE = """
 	if (!FRONT_FACING) { ALBEDO = vec3(0.0); SPECULAR = 0.0; ROUGHNESS = 1.0; EMISSION = vec3(0.0085, 0.0095, 0.0100); }

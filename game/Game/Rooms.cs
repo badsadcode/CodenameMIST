@@ -33,7 +33,7 @@ public sealed partial class Rooms : Node3D
     public BalticDrive.Map.MapWorld World = null!;
 
     private const float Near = 24, Far = 48, Margin = 2.6f;
-    private const int MaskSide = 256;
+    public const int MaskSide = 256;
     public const uint Layer = 1u << 17;        // what street lamps without shadows must not light through the walls
 
     public sealed class Inside
@@ -44,6 +44,8 @@ public sealed partial class Rooms : Node3D
         public required Node3D Node;
         public required MeshInstance3D Mesh;
         public required ImageTexture Mask;
+        /// <summary>The same as numbers: 0 is outside.</summary>
+        public required byte[] Plan;
         /// <summary>The corner and size of the mask, in metres from the building's origin.</summary>
         public required Vector2 MaskAt, MaskSize;
         /// <summary>The furniture models, by storey: only the storey you're on is drawn.</summary>
@@ -51,6 +53,8 @@ public sealed partial class Rooms : Node3D
         /// <summary>The furniture that can be searched, and what sort of thing Tecton says is in it.</summary>
         public required List<(FurnitureItem Piece, string Loot)> Searchable;
         public float Distance;
+        /// <summary>A spot well within its outline, from its origin.</summary>
+        public required Vector2 Middle;
         public NVec3 ToBuilding(Vector3 p) => new(p.X - Node.Position.X, p.Y, p.Z - Node.Position.Z);
         public Vector3 ToScene(NVec3 p) => new(p.X + Node.Position.X, p.Y, p.Z + Node.Position.Z);
     }
@@ -81,6 +85,14 @@ public sealed partial class Rooms : Node3D
 
     /// <summary>The building somebody at a place is in, if any; <paramref name="was"/>: the one they were in before.</summary>
     public Inside? Holding(Vector3 at, Inside? was) => _loaded.Values.FirstOrDefault(i => Holds(i, at, i == was));
+    /// <summary>The building whose street door you stand at.</summary>
+    public Inside? Beside(Vector3 at) => _loaded.Values.FirstOrDefault(i => AtTheDoor(i, at));
+    /// <summary>Whether a spot lies within a building's outline, seen from above.</summary>
+    public bool Over(Inside i, Vector3 at)
+    {
+        int u = (int)MathF.Floor((at.X - i.Node.Position.X - i.MaskAt.X) / i.MaskSize.X * MaskSide), v = (int)MathF.Floor((at.Z - i.Node.Position.Z - i.MaskAt.Y) / i.MaskSize.Y * MaskSide);
+        return u >= 0 && v >= 0 && u < MaskSide && v < MaskSide && i.Plan[v * MaskSide + u] != 0;
+    }
     public bool AtADoor(Vector3 at) => _loaded.Values.Any(i => AtTheDoor(i, at));
     /// <summary>On the stairs the next storey takes over a little after halfway.</summary>
     public static int StoreyAt(Inside i, float y) => Math.Clamp((int)MathF.Floor((y - i.Model.Floor) / i.Model.StoreyHeight + 0.42f), 0, i.Model.Levels - 1);
@@ -119,7 +131,9 @@ public sealed partial class Rooms : Node3D
     private double _scan;
     private float _cut, _floor;
     private bool _low;
-    private Vector3 _focus, _view, _look3;
+    private Vector3 _focus, _view;
+    /// <summary>Whether a spot's building stands open because it hid you (<see cref="Openings"/>); null: none does.</summary>
+    public Func<Vector3, bool>? Opened;
     private Inside? _cutting;
     private int _from;      // counts jumps across the map: what was asked for before one is thrown away
 
@@ -196,19 +210,24 @@ public sealed partial class Rooms : Node3D
                 eye.Indoors(c.Mask, at);
                 RenderingServer.GlobalShaderParameterSet("cut_room", new Vector4(_cut, floor, look.Walls == 0 ? 1 : 0, 1));
                 (_floor, _low, _focus) = (floor, look.Walls == 0 && Here == c, you.GlobalPosition);
-                _view = (-eye.Camera.Basis.Z with { Y = 0 }).Normalized(); _look3 = -eye.Camera.Basis.Z;
+                _view = (-eye.Camera.Basis.Z with { Y = 0 }).Normalized();
             }
         }
         else eye.Indoors(null, Vector4.Zero);
         foreach (var i in _loaded.Values)
         {
-            i.Node.Visible = i == _cutting || i.Distance < 9;        // through an open door you see the hall
+            bool open = i != _cutting && Opened?.Invoke(i.Node.Position + new Vector3(i.Middle.X, 0, i.Middle.Y)) == true;
+            i.Node.Visible = i == _cutting || i.Distance < 9 || open;        // through an open door you see the hall
             i.Mesh.SetInstanceShaderParameter("cut_y", i == _cutting ? _cut : 1e6f);
+            var ground = new Vector2(i.Model.Floor, i.Model.Floor + MathF.Min(i.Model.StoreyHeight - 0.32f, Tallest));
+            i.Mesh.SetInstanceShaderParameter("open_at", ground);
             int seen = i == _cutting ? Storey : 0;
             foreach (var (storey, show) in i.Pieces)
             {
                 show.Visible = storey == seen;
-                if (show.Visible) show.SetInstanceShaderParameter("cut_y", i == _cutting ? _cut : 1e6f);
+                if (!show.Visible) continue;
+                show.SetInstanceShaderParameter("cut_y", i == _cutting ? _cut : 1e6f);
+                show.SetInstanceShaderParameter("open_at", ground);
             }
         }
         Doors(you);
@@ -218,15 +237,9 @@ public sealed partial class Rooms : Node3D
     /// stand low (the same rule as Air/room.gdshader).</summary>
     public bool Away(Vector3 at)
     {
+        if (Opened?.Invoke(at) == true) return true;
         if (_cutting is not { } c) return false;
-        // the other buildings in front of you, near you (the same as in the building shader, tools/borrow.py)
-        if (Here != null && at.Y > _cut)
-        {
-            var d = at - _focus - Vector3.Up;
-            float side = d.Dot(_look3);
-            if (side < 0 && (d - _look3 * side).Length() < 12) return true;
-        }
-        bool low = _low && at.Y - _floor > 0.5f && ((at - _focus) with { Y = 0 }).Dot(_view) < -0.15f;
+        bool low = _low && at.Y - _floor > 0.5f && ((at - _focus) with { Y = 0 }).Dot(_view) < -0.15f && ((at - _focus) with { Y = 0 }).Length() < 8;
         if (at.Y < _cut - 0.1f && !low) return false;
         float x = at.X - c.Node.Position.X - c.MaskAt.X, z = at.Z - c.Node.Position.Z - c.MaskAt.Y;
         return x > -0.5f && z > -0.5f && x < c.MaskSize.X + 0.5f && z < c.MaskSize.Y + 0.5f;
@@ -415,6 +428,7 @@ public sealed partial class Rooms : Node3D
         var made = new Inside
         {
             Id = r.Id, Model = m, Searchable = SearchableIn(m), X = r.X, Z = r.Z, Node = node, Mesh = show, MaskAt = r.MaskAt, MaskSize = r.MaskSize, Distance = 20,
+            Plan = r.Mask, Middle = Within(m),
             Mask = ImageTexture.CreateFromImage(Image.CreateFromData(MaskSide, MaskSide, false, Image.Format.L8, r.Mask)),
         };
         foreach (var ((model, storey), list) in r.Pieces)
@@ -428,6 +442,13 @@ public sealed partial class Rooms : Node3D
         _loaded[r.Id] = made;
         foreach (var s in r.Surfaces) _uploads.Enqueue((made, mesh, s));
         Log.Info("Rooms", $"{r.Id}: {m.Rooms.Count} rooms on {m.Levels} storeys, {m.Furniture.Count} pieces of furniture");
+    }
+
+    /// <summary>The middle of the ground floor's biggest room: the middle of an outline may lie in its courtyard.</summary>
+    private static Vector2 Within(InteriorModel m)
+    {
+        var r = m.Rooms.OrderBy(r => r.Storey).ThenByDescending(r => r.Area).First();
+        return new Vector2(r.Centre.X, r.Centre.Z);
     }
 
     /// <summary>Puts waiting surfaces on the graphics card, a few milliseconds' worth a frame.</summary>

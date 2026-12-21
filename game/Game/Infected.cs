@@ -168,6 +168,16 @@ public sealed partial class Infected : CharacterBody3D
         return false;
     }
 
+    /// <summary>1: your figure sees it; 0: it doesn't, and it isn't drawn; between: it fades (<see cref="Sight"/>).</summary>
+    public float Shown { get; private set; } = 1;
+    public void Show(bool seen, float dt)
+    {
+        float to = Mathf.MoveToward(Shown, seen ? 1 : 0, dt / (seen ? 0.15f : 0.5f));
+        if (to == Shown) return;
+        Shown = to;
+        foreach (var m in _model.FindChildren("*", "GeometryInstance3D", true, false).OfType<GeometryInstance3D>()) m.Transparency = 1 - to;
+    }
+
     private bool _marked;
     /// <summary>Outlined, or not (<see cref="Outlines"/>).</summary>
     public void Mark(bool on) { if (_marked != on) Outlines.Mark(_model, _marked = on); }

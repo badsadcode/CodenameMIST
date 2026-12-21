@@ -22,6 +22,12 @@ uniform float outline = 0.5;
 uniform sampler2D inside_mask : filter_linear, repeat_disable;
 uniform vec4 inside_frame = vec4(0.0);
 global uniform vec2 world_offset;
+uniform sampler2D sight : filter_linear, repeat_disable;      // Sight.cs: r seen now, g ever seen
+uniform vec4 sight_frame;                                      // its corner, one over its size, how bright remembered places are
+uniform bool sight_on = false;
+global uniform sampler2D open_mask : filter_nearest, repeat_disable;      // Openings.cs
+global uniform vec4 open_frame;
+uniform float sight_high = 1.0;                                // 1 outdoors: roofs and treetops show over houses; 0 indoors
 
 // (whole numbers all the way: the usual fract() hash rounds differently in neighbouring cells this far from the map's
 // centre, which cut the mist into slabs)
@@ -95,6 +101,18 @@ void fragment() {
 	}
 
 	float a = 1.0 - (1.0 - bank) * (1.0 - line);
-	ALBEDO = a > 0.001 ? (col * bank + ink * line * (1.0 - bank)) / a : vec3(0.0);
+	vec3 over = col * bank + ink * line * (1.0 - bank);
+	if (sight_on) {
+		// black where you've never looked, dimmed where you have; outdoors, roofs and upper floors stand out above what hides their feet
+		vec2 at = (p.xz - sight_frame.xy) * sight_frame.z;
+		vec2 seen = at == clamp(at, 0.0, 1.0) ? texture(sight, at).rg : vec2(0.0);
+		// what is left of an open building is low, and no more to be seen than its rooms
+		vec2 in_open = (p.xz - open_frame.xy) * open_frame.zw;
+		float tall = open_frame.z > 0.0 && in_open == clamp(in_open, 0.0, 1.0) ? 1.0 - texture(open_mask, in_open).r : 1.0;
+		float clear = max(max(seen.r, seen.g * sight_frame.w), smoothstep(3.0, 4.6, p.y - focus.y) * sight_high * tall);
+		over *= clear;
+		a = 1.0 - (1.0 - a) * clear;
+	}
+	ALBEDO = a > 0.001 ? over / a : vec3(0.0);
 	ALPHA = a;
 }

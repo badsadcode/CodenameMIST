@@ -63,6 +63,8 @@ public partial class Main : Node
     private Waters _waters = null!;
     private Horde _horde = null!;
     private Outlines _outlines = null!;
+    private Sight _sight = null!;
+    private Openings _openings = null!;
     private SkillsScreen _skills = null!;
     private PersonScreen _person = null!;
     private (double X, double Z) _start;
@@ -79,7 +81,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         Log.Sink = (level, line) => { if (level == Log.Level.Error) GD.PushError(line); else GD.Print(line); };
-        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "outline", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
+        _scripted = new[] { "shots", "kerbs", "fences", "atlas", "rooms", "open", "lines", "pieces", "search", "needs", "water", "infected", "outline", "sight", "opens", "rules", "wounds", "state", "skills", "people", "lake", "roads" }.Any(_args.ContainsKey);
         _look = _scripted ? new Look { Keep = false, Darkness = _args.ContainsKey("bright") ? 0.05f : 0.8f, Zoom = _args.ContainsKey("bright") ? 11 : 18 } : Look.Load();
         if (_args.ContainsKey("old")) _look.Roads = 1;
         NewRoads.On = _look.Roads == 0;
@@ -134,6 +136,9 @@ public partial class Main : Node
         _bodies.Horde = _horde;
         _night = new Night();
         _outlines = new Outlines(_you, _horde, _rooms, _night, _eye);
+        _openings = new Openings(_you, _rooms, _eye, _world);
+        // tests of other things need to see everything
+        _sight = new Sight(_you, _horde, _rooms, _night, _eye, _tests + "seen.bin") { Off = _scripted && !_args.ContainsKey("sight") && !_args.ContainsKey("opens") && !_args.ContainsKey("shots") };
         foreach (var n in new Node[] { _terrain, _content, _trees, _grass, _rooms, _bodies, _night, _you, _horde }) _eye.World.AddChild(n);
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
@@ -163,6 +168,8 @@ public partial class Main : Node
         else if (_args.TryGetValue("water", out folder)) _ = WaterTest(folder);
         else if (_args.TryGetValue("infected", out folder)) _ = InfectedTest(folder);
         else if (_args.TryGetValue("outline", out folder)) _ = OutlineTest(folder);
+        else if (_args.TryGetValue("sight", out folder)) _ = SightTest(folder);
+        else if (_args.TryGetValue("opens", out folder)) _ = OpeningsTest(folder);
         else if (_args.TryGetValue("rules", out folder)) _ = RulesTest(folder);
         else if (_args.TryGetValue("wounds", out folder)) _ = WoundsTest(folder);
         else if (_args.TryGetValue("state", out folder)) _ = StateTest(folder);
@@ -197,15 +204,15 @@ public partial class Main : Node
         _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.1, z);
         _you.LookAtPoint = _you.Position + _you.Facing * 5;
         _terrain.Configure(_world); _content.Configure(_world); _trees.Configure(_world); _grass.Configure(_world);
-        _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump();
+        _night.Jump(); _eye.Jump(); _rooms.Jump(); _horde.Jump(); _openings.Jump();
         _streets = false; _waited = 0; _patience = 1.5; _whereIn = 0; _tellAt = 20;
         _wait.Text = "Getting there..."; _wait.Visible = true;
     }
 
     public override void _ExitTree()
     {
-        if (_scripted || _tests != "user://") foreach (string f in new[] { "stash.json", "clock.json" }) File.Delete(ProjectSettings.GlobalizePath(_tests + f));
-        else _stash.Save();
+        if (_scripted || _tests != "user://") foreach (string f in new[] { "stash.json", "clock.json", "seen.bin" }) File.Delete(ProjectSettings.GlobalizePath(_tests + f));
+        else { _stash.Save(); _sight?.Save(true); }
         Leave();
     }
 
@@ -384,7 +391,7 @@ public partial class Main : Node
 
     private void SomebodyElse()
     {
-        _stash.SomebodyElse();
+        _stash.SomebodyElse(); _sight.Forget();
         _signs.Over = null;
         _you!.Rise();
         Travel(_start.X, _start.Z);
@@ -523,10 +530,12 @@ public partial class Main : Node
         {
             _you.Position = WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.5, z); _you.Velocity = Vector3.Zero;
         }
+        _openings.Update(delta, _look.Houses == 0);
         if (!_you.Frozen) _rooms.Update(_you, _look, _eye, dt);
         Waves(x, z, delta);
         _bodies.Update(x, z, _you.Down);
         if (!_you.Frozen) { Ruled(delta); _waters.Look(_you, delta); _stash.Tick(delta); Fight(delta); Needs(delta); }
+        _sight.Update(delta);
         _horde.Update(delta);
         _outlines.Update(delta, _asleep);
         Prompt();

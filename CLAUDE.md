@@ -40,6 +40,10 @@ The year it is set in, the final engine (the test runs in Godot), the number of 
   about, except `--shots`, where they do no harm.
 - `Outlines.cs`: who your figure sees though a building hides them from the camera (green lines drawn by `Air/screen.gdshader`).
   Check: `-- --outline=<folder>` (`--cost`: what they take; alone).
+- `Sight.cs`: what your figure sees and remembers (black, dimmed, shown; drawn by `Air/air.gdshader`). Check: `-- --sight=<folder>`
+  (`--cost`: alone). Other tests see everything, except `--shots` and `--opens`.
+- `Openings.cs`: buildings that hide you open as a whole (building.gdshader in `tools/borrow.py`, `Air/room.gdshader`).
+  Check: `-- --opens=<folder>`, also with `--at=52.2222,21.0163`.
 - `Wounds.cs` (half of `Body`: wounds, bandages, the illness), `WoundsPanel.cs` (half of `PackScreen`: H). Those before you who rise
   are `Infected` with a `gone/` key; the stash's `Gone` says whether they lie, walk or are down for good. Check: `-- --wounds=<folder>`.
 - Art Tom brings: `docs/ART_SPEC.md`. Balance of fights: `-- --infected=<folder> --duels=<weapon or hands>`; one fight proves nothing.

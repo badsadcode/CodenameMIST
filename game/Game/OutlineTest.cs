@@ -17,7 +17,8 @@ public partial class Main
         try
         {
             while (_you!.Frozen) await Tick(1);
-            _look.Air = 3; _look.Darkness = 0.35f; _look.Mist = 1; _look.Zoom = 24; _you.TorchOn = false; await Tick(90);
+            _look.Houses = 1; _look.Air = 3; _look.Darkness = 0.35f;      // (a house that hides you would open, and there'd be nothing to outline)
+            _look.Mist = 1; _look.Zoom = 24; _you.TorchOn = false; await Tick(90);
             var start = _you.GlobalPosition;
             Vector3 Ground(Vector3 p) { var (x, _, z) = WorldOrigin.ToWorld(p); return WorldOrigin.ToLocal(x, _world.Height(x, z) + 0.05, z); }
             bool Free(Vector3 p)

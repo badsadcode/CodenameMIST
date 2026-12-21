@@ -216,6 +216,22 @@ Newest last. Tom decides how things look and feel; the reason is written down wi
   stands between the camera and you higher than your storey is left out, walls and their rooms alike, with a dotted edge. Only
   while you're indoors; outside, D10 stands and nothing is cut. Shadows stay whole. The green outlines count that part as gone.
   Furniture and doors are never cut or faded on your storey, and they hide what's behind them (they are solid to sight already).
+- **D74, 21 Dec 2026. You see what your figure sees, and remember what it has seen** (Tom, after a day of looking at how Project Zomboid
+  does it). Never seen: black. Seen before: dimmed by half. In view now: as it is. Nobody who moves is shown out of view: they fade in half
+  a second.
+  - **Seeing** is judged from the figure's eyes (`Sight.cs`): some 80 degrees to each side and 3 m behind, up to the first wall or tall
+    piece of furniture; wire fences, posts and tree trunks don't count. And there must be light: outdoors the moon is enough for 45 m,
+    in a dark building only 3 m without the torch. A dark room stays black until the torch has been over it (Tom: "some rooms are
+    black because lights are off").
+  - **Roofs, upper floors and treetops** show outdoors wherever they stand; indoors they don't.
+  - **Memory** is kept in half-metre squares by storey, in `seen.bin` beside the save. Whoever comes after you has seen nothing.
+  - **Cost:** 0.2 ms a frame. All of it is in the settings (`seeing`).
+- **D75, 21 Dec 2026. A building that hides you opens as a whole**, roof and walls, down to the ground, outdoors too (`Openings.cs`; as in
+  Project Zomboid). What you haven't seen of its rooms is black, so it gives nothing away. Houses that aren't in the way stay whole. This
+  replaces the patch of D73, and D10 outdoors: Tom didn't want sliced buildings, and these aren't sliced, they're gone. The look menu has
+  "Open only from indoors" for the old way.
+- **D76, 21 Dec 2026. Indoors only the walls near you stand low** (8 m; before, all in front of you on the storey, D72), and furniture right
+  in front of you is drawn with every other pixel, so that you're seen behind it. All other furniture stays solid.
 
 ## Open
 

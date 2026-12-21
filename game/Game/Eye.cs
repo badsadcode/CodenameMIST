@@ -75,6 +75,18 @@ public sealed partial class Eye : Node
         _outlined.RenderTargetUpdateMode = any ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
     }
 
+    /// <summary>What your figure sees and remembers, from above (Sight.cs); null: everything is shown.</summary>
+    /// <param name="remembered">How bright remembered places are, 0..1.</param>
+    /// <param name="high">How much of roofs and treetops shows wherever they stand: 1 outdoors, 0 indoors.</param>
+    public void Sight(Texture2D? seen, Vector2 corner, float size, float remembered, float high)
+    {
+        _air.SetShaderParameter("sight_on", seen != null);
+        if (seen == null) return;
+        _air.SetShaderParameter("sight", seen);
+        _air.SetShaderParameter("sight_frame", new Vector4(corner.X, corner.Y, 1 / size, remembered));
+        _air.SetShaderParameter("sight_high", high);
+    }
+
     /// <summary>One step of the turn (or, turning freely, a little of it).</summary>
     public void Turn(float way, float dt) => _want = Free ? _want + way * dt * 1.9f : Wanted + way * Step;
 
